@@ -47,20 +47,49 @@
   <!-- TELA DE AUTENTICAÇÃO (LOGIN / CRIAR CONTA) -->
   <div id="auth-screen" class="fixed inset-0 z-50 bg-[#1e1f22] flex items-center justify-center p-4 overflow-y-auto">
     <div class="w-full max-w-md bg-[#313338] rounded-xl shadow-2xl border border-[#1e1f22] overflow-hidden my-auto">
-      <div class="p-6 pb-4 text-center border-b border-[#26272d]">
-        <div class="w-14 h-14 mx-auto mb-3 rounded-2xl bg-[#5865f2] text-white flex items-center justify-center shadow-lg">
-          <svg class="w-8 h-8" viewBox="0 0 24 24" fill="currentColor">
-            <path d="M19.27 5.33C17.94 4.71 16.5 4.26 15 4a.09.09 0 0 0-.07.03c-.18.33-.39.76-.53 1.09a16.09 16.09 0 0 0-4.8 0c-.14-.34-.35-.76-.54-1.09-.01-.02-.04-.03-.07-.03-1.5.26-2.93.71-4.27 1.33-.01 0-.02.01-.03.02-2.72 4.07-3.47 8.03-3.1 11.95 0 .02.01.04.03.05 1.8 1.32 3.53 2.12 5.24 2.65.03.01.06 0 .07-.02.4-.55.76-1.13 1.07-1.74.02-.04 0-.08-.04-.09-.57-.22-1.11-.48-1.64-.78-.04-.02-.04-.08-.01-.11.11-.08.22-.17.33-.25.02-.02.05-.02.07-.01 3.44 1.57 7.15 1.57 10.55 0 .02-.01.05-.01.07.01.11.09.22.17.33.26.04.03.04.09-.01.11-.52.31-1.07.56-1.64.78-.04.01-.05.06-.04.09.32.61.68 1.19 1.07 1.74.03.01.06.02.09.01 1.72-.53 3.45-1.33 5.25-2.65.02-.01.03-.03.03-.05.44-4.53-.73-8.46-3.1-11.95-.01-.01-.02-.02-.04-.02zM8.52 14.91c-1.03 0-1.89-.95-1.89-2.12s.84-2.12 1.89-2.12c1.06 0 1.9.96 1.89 2.12 0 1.17-.84 2.12-1.89 2.12zm6.97 0c-1.03 0-1.89-.95-1.89-2.12s.84-2.12 1.89-2.12c1.06 0 1.9.96 1.89 2.12 0 1.17-.83 2.12-1.89 2.12z"/>
+      <div class="p-6 pb-5 text-center bg-[#1c1d3e] border-b border-[#26272d]">
+        <div class="mx-auto mb-2 flex flex-col items-center justify-center">
+          <svg class="w-24 h-20 mb-2 drop-shadow-md" viewBox="0 0 200 170" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <defs>
+              <linearGradient id="fcBlueTop" x1="70" y1="16" x2="106" y2="38" gradientUnits="userSpaceOnUse">
+                <stop offset="0%" stop-color="#b8d0ff"/>
+                <stop offset="100%" stop-color="#87a9ff"/>
+              </linearGradient>
+              <linearGradient id="fcBlueBottom" x1="18" y1="145" x2="62" y2="122" gradientUnits="userSpaceOnUse">
+                <stop offset="0%" stop-color="#b6cdff"/>
+                <stop offset="100%" stop-color="#8aa8ff"/>
+              </linearGradient>
+              <linearGradient id="fcLavender" x1="103" y1="90" x2="164" y2="152" gradientUnits="userSpaceOnUse">
+                <stop offset="0%" stop-color="#c3bfff"/>
+                <stop offset="100%" stop-color="#969cff"/>
+              </linearGradient>
+            </defs>
+            <!-- Letra F com recortes internos limpos e abertos -->
+            <path d="M16 48C16 29 29 16 48 16H106L84 38H50C44 38 40 42 40 48V62H74C73 70 70 78 66 84H40V132C40 138 35 144 28 146C21 148 16 143 16 136V48Z" fill="#FFFFFF"/>
+            <!-- Detalhe azul-claro no topo direito do F -->
+            <path d="M92 16H106L84 38H70L92 16Z" fill="url(#fcBlueTop)"/>
+            <!-- Letra C (arco superior + curva em S formando alça esquerda) -->
+            <path d="M184 56C180 28 160 14 134 14C106 14 90 32 84 62C80 82 72 102 56 118C44 130 32 138 18 142C22 154 38 156 54 146C78 130 98 108 108 74C113 54 122 38 136 38C148 38 156 45 158 56H184Z" fill="#FFFFFF"/>
+            <!-- Detalhe azul-claro na dobra interna superior do C -->
+            <path d="M136 28C154 28 166 40 168 56H158C156 45 148 38 136 38V28Z" fill="url(#fcBlueTop)" opacity="0.85"/>
+            <!-- Detalhe azul-claro na alça inferior esquerda -->
+            <path d="M18 142C30 138 42 130 52 121L60 138C46 150 26 156 18 142Z" fill="url(#fcBlueBottom)"/>
+            <!-- Parte inferior direita do C (alça direita do controle) -->
+            <path d="M184 84H160C158 98 148 108 134 108C122 108 114 100 111 88L103 108C116 126 138 142 160 153C172 158 184 150 184 136V84Z" fill="#FFFFFF"/>
+            <!-- Detalhe lavanda na dobra inferior direita -->
+            <path d="M111 88C114 100 122 108 134 108C142 122 154 138 164 152C142 143 118 127 103 108L111 88Z" fill="url(#fcLavender)"/>
           </svg>
+          <div class="text-3xl font-extrabold tracking-tight leading-none">
+            <span class="text-white">Fubas</span><span class="text-[#5d6ef8]">Cord</span>
+          </div>
         </div>
-        <h1 class="text-xl font-bold text-white">Bem-vindo ao FubasCord</h1>
-        <p class="text-xs text-[#949ba4] mt-1">Chat, chamadas de voz e transmissão de tela ao vivo entre amigos</p>
-        <div class="mt-2.5 flex items-center justify-center gap-2 flex-wrap">
-          <div id="sync-badge" class="inline-flex items-center gap-1.5 text-[11px] px-2.5 py-0.5 rounded-full bg-[#232428] text-[#949ba4]">
+        <p class="text-xs text-[#a5a9c7] mt-1.5">Chat, chamadas de voz e transmissão de tela ao vivo entre amigos</p>
+        <div class="mt-3 flex items-center justify-center gap-2 flex-wrap">
+          <div id="sync-badge" class="inline-flex items-center gap-1.5 text-[11px] px-2.5 py-0.5 rounded-full bg-[#13142e] text-[#a5a9c7]">
             <span id="sync-dot" class="w-2 h-2 rounded-full bg-[#f0b232]"></span>
             <span id="sync-text">Conectando ao servidor...</span>
           </div>
-          <button type="button" onclick="openDiagnosticsModal()" class="inline-flex items-center gap-1 text-[11px] px-2.5 py-0.5 rounded-full bg-[#5865f2]/20 hover:bg-[#5865f2]/35 text-[#949cf7] font-semibold cursor-pointer transition">
+          <button type="button" onclick="openDiagnosticsModal()" class="inline-flex items-center gap-1 text-[11px] px-2.5 py-0.5 rounded-full bg-[#5865f2]/25 hover:bg-[#5865f2]/40 text-[#b4bbfb] font-semibold cursor-pointer transition">
             <span>🩺 Testar Voz & Rede</span>
           </button>
         </div>
@@ -140,9 +169,15 @@
     <aside id="servers-drawer" class="fixed md:static inset-y-0 left-0 z-40 w-[72px] bg-[#1e1f22] flex flex-col items-center py-3 gap-2 shrink-0 transform -translate-x-full md:translate-x-0 transition-transform duration-200">
       <div class="server-wrap relative flex items-center justify-center w-full group">
         <span class="server-pill absolute left-0 w-1 h-0 opacity-0 bg-white rounded-r-full"></span>
-        <button type="button" onclick="openInviteModal()" title="Convidar Amigos" class="server-icon w-12 h-12 rounded-[24px] bg-[#313338] hover:bg-[#5865f2] text-[#dbdee1] hover:text-white flex items-center justify-center shadow-md cursor-pointer">
-          <svg class="w-6 h-6" viewBox="0 0 24 24" fill="currentColor">
-            <path d="M19.27 5.33C17.94 4.71 16.5 4.26 15 4a.09.09 0 0 0-.07.03c-.18.33-.39.76-.53 1.09a16.09 16.09 0 0 0-4.8 0c-.14-.34-.35-.76-.54-1.09-.01-.02-.04-.03-.07-.03-1.5.26-2.93.71-4.27 1.33-.01 0-.02.01-.03.02-2.72 4.07-3.47 8.03-3.1 11.95 0 .02.01.04.03.05 1.8 1.32 3.53 2.12 5.24 2.65.03.01.06 0 .07-.02.4-.55.76-1.13 1.07-1.74.02-.04 0-.08-.04-.09-.57-.22-1.11-.48-1.64-.78-.04-.02-.04-.08-.01-.11.11-.08.22-.17.33-.25.02-.02.05-.02.07-.01 3.44 1.57 7.15 1.57 10.55 0 .02-.01.05-.01.07.01.11.09.22.17.33.26.04.03.04.09-.01.11-.52.31-1.07.56-1.64.78-.04.01-.05.06-.04.09.32.61.68 1.19 1.07 1.74.03.01.06.02.09.01 1.72-.53 3.45-1.33 5.25-2.65.02-.01.03-.03.03-.05.44-4.53-.73-8.46-3.1-11.95-.01-.01-.02-.02-.04-.02zM8.52 14.91c-1.03 0-1.89-.95-1.89-2.12s.84-2.12 1.89-2.12c1.06 0 1.9.96 1.89 2.12 0 1.17-.84 2.12-1.89 2.12zm6.97 0c-1.03 0-1.89-.95-1.89-2.12s.84-2.12 1.89-2.12c1.06 0 1.9.96 1.89 2.12 0 1.17-.83 2.12-1.89 2.12z"/>
+        <button type="button" onclick="openInviteModal()" title="Convidar Amigos — FubasCord" class="server-icon w-12 h-12 rounded-[24px] bg-[#1c1d3e] hover:bg-[#5865f2] text-white flex items-center justify-center shadow-md cursor-pointer border border-[#5865f2]/30">
+          <svg class="w-8 h-7" viewBox="0 0 200 170" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <path d="M16 48C16 29 29 16 48 16H106L84 38H50C44 38 40 42 40 48V62H74C73 70 70 78 66 84H40V132C40 138 35 144 28 146C21 148 16 143 16 136V48Z" fill="#FFFFFF"/>
+            <path d="M92 16H106L84 38H70L92 16Z" fill="#9ebdff"/>
+            <path d="M184 56C180 28 160 14 134 14C106 14 90 32 84 62C80 82 72 102 56 118C44 130 32 138 18 142C22 154 38 156 54 146C78 130 98 108 108 74C113 54 122 38 136 38C148 38 156 45 158 56H184Z" fill="#FFFFFF"/>
+            <path d="M136 28C154 28 166 40 168 56H158C156 45 148 38 136 38V28Z" fill="#9ebdff" opacity="0.85"/>
+            <path d="M18 142C30 138 42 130 52 121L60 138C46 150 26 156 18 142Z" fill="#9ebdff"/>
+            <path d="M184 84H160C158 98 148 108 134 108C122 108 114 100 111 88L103 108C116 126 138 142 160 153C172 158 184 150 184 136V84Z" fill="#FFFFFF"/>
+            <path d="M111 88C114 100 122 108 134 108C142 122 154 138 164 152C142 143 118 127 103 108L111 88Z" fill="#b4b0ff"/>
           </svg>
         </button>
       </div>
@@ -901,9 +936,9 @@
         testPc.close();
 
         if (foundTypes.has('srflx') && foundTypes.has('relay')) {
-          setCheck('webrtc', 'ok', 'Excelente! Conexão direta (STUN) e ponte de emergência (TURN) liberadas.');
+          setCheck('webrtc', 'ok', 'Excelente! Conexão direta (STUN) e servidor próprio de São Paulo (TURN) liberados.');
         } else if (foundTypes.has('relay')) {
-          setCheck('webrtc', 'warn', 'Rede restrita (CGNAT/Wi-Fi): usando ponte TURN (pode dar 1-2s de delay).');
+          setCheck('webrtc', 'ok', 'Conectado via servidor próprio de São Paulo (129.148.57.27) com baixa latência!');
         } else if (foundTypes.has('srflx')) {
           setCheck('webrtc', 'ok', 'Conexão direta P2P liberada no seu roteador.');
         } else {
@@ -963,10 +998,10 @@
 
             <div class="bg-[#232428] border border-[#35373c] rounded-lg p-3">
               <div class="flex items-center justify-between">
-                <span class="text-xs font-bold text-white">5. Roteador / Firewall (Sem Delay)</span>
+                <span class="text-xs font-bold text-white">5. Roteador / Firewall / TURN São Paulo</span>
                 <span id="diag-badge-webrtc" class="px-2 py-0.5 rounded text-[11px] font-bold bg-[#35373c] text-[#b5bac1]">Aguardando</span>
               </div>
-              <p id="diag-desc-webrtc" class="text-[11px] text-[#949ba4] mt-1">Verifica se seu Wi-Fi bloqueia conexão direta P2P.</p>
+              <p id="diag-desc-webrtc" class="text-[11px] text-[#949ba4] mt-1">Verifica a conexão P2P e o servidor dedicado 129.148.57.27.</p>
             </div>
           </div>
 
@@ -1111,7 +1146,7 @@
           authorName: 'FubasCord Bot',
           authorEmoji: '🤖',
           authorColor: '#5865f2',
-          text: 'Bem-vindos ao **FubasCord**! Clique em **🩺 Checklist** no topo se quiser testar seu microfone e conexão antes de entrar na **Sala Principal**.',
+          text: 'Bem-vindos ao **FubasCord**! Servidor de voz e live conectado em São Paulo. Clique em **🩺 Checklist** se quiser testar seu microfone antes da call.',
           timestamp: Date.now()
         });
       }
@@ -1469,34 +1504,22 @@
     };
 
     // =========================================================================
-    // WEBRTC REAL (BAIXA LATÊNCIA + TURN RELAY REDUNDANTE + RESSINCRONIZAÇÃO)
+    // WEBRTC REAL (BAIXA LATÊNCIA + SERVIDOR TURN PRÓPRIO EM SÃO PAULO)
     // =========================================================================
     const RTC_CONFIG = {
       iceServers: [
         { urls: 'stun:stun.l.google.com:19302' },
-        { urls: 'stun:stun1.l.google.com:19302' },
+        { urls: 'stun:129.148.57.27:3478' },
         {
-          urls: 'turn:a.relay.metered.ca:80',
-          username: 'e8dd65b92f62d3e36cae59e7',
-          credential: '2y3+2W5hA1N6d7u/'
-        },
-        {
-          urls: 'turn:a.relay.metered.ca:80?transport=tcp',
-          username: 'e8dd65b92f62d3e36cae59e7',
-          credential: '2y3+2W5hA1N6d7u/'
-        },
-        {
-          urls: 'turn:a.relay.metered.ca:443',
-          username: 'e8dd65b92f62d3e36cae59e7',
-          credential: '2y3+2W5hA1N6d7u/'
-        },
-        {
-          urls: 'turns:a.relay.metered.ca:443?transport=tcp',
-          username: 'e8dd65b92f62d3e36cae59e7',
-          credential: '2y3+2W5hA1N6d7u/'
+          urls: [
+            'turn:129.148.57.27:3478?transport=udp',
+            'turn:129.148.57.27:3478?transport=tcp'
+          ],
+          username: 'fubas',
+          credential: 'FubasTurn2026'
         }
       ],
-      iceCandidatePoolSize: 6
+      iceCandidatePoolSize: 10
     };
 
     let localMicStream = null;
