@@ -64,19 +64,12 @@
                 <stop offset="100%" stop-color="#969cff"/>
               </linearGradient>
             </defs>
-            <!-- Letra F com recortes internos limpos e abertos -->
             <path d="M16 48C16 29 29 16 48 16H106L84 38H50C44 38 40 42 40 48V62H74C73 70 70 78 66 84H40V132C40 138 35 144 28 146C21 148 16 143 16 136V48Z" fill="#FFFFFF"/>
-            <!-- Detalhe azul-claro no topo direito do F -->
             <path d="M92 16H106L84 38H70L92 16Z" fill="url(#fcBlueTop)"/>
-            <!-- Letra C (arco superior + curva em S formando alça esquerda) -->
             <path d="M184 56C180 28 160 14 134 14C106 14 90 32 84 62C80 82 72 102 56 118C44 130 32 138 18 142C22 154 38 156 54 146C78 130 98 108 108 74C113 54 122 38 136 38C148 38 156 45 158 56H184Z" fill="#FFFFFF"/>
-            <!-- Detalhe azul-claro na dobra interna superior do C -->
             <path d="M136 28C154 28 166 40 168 56H158C156 45 148 38 136 38V28Z" fill="url(#fcBlueTop)" opacity="0.85"/>
-            <!-- Detalhe azul-claro na alça inferior esquerda -->
             <path d="M18 142C30 138 42 130 52 121L60 138C46 150 26 156 18 142Z" fill="url(#fcBlueBottom)"/>
-            <!-- Parte inferior direita do C (alça direita do controle) -->
             <path d="M184 84H160C158 98 148 108 134 108C122 108 114 100 111 88L103 108C116 126 138 142 160 153C172 158 184 150 184 136V84Z" fill="#FFFFFF"/>
-            <!-- Detalhe lavanda na dobra inferior direita -->
             <path d="M111 88C114 100 122 108 134 108C142 122 154 138 164 152C142 143 118 127 103 108L111 88Z" fill="url(#fcLavender)"/>
           </svg>
           <div class="text-3xl font-extrabold tracking-tight leading-none">
@@ -209,6 +202,9 @@
             <p id="voice-channel-label" class="text-[11px] text-[#949ba4] group-hover:text-white group-hover:underline truncate">Sala Principal / Q.G.</p>
           </div>
           <div class="flex items-center gap-1">
+            <button type="button" onclick="openPeerReportModal()" title="Testar Conexão & Reportar Problema" class="p-1.5 rounded hover:bg-[#35373c] text-[#f0b232] hover:text-white cursor-pointer">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
+            </button>
             <button id="panel-screen-btn" type="button" onclick="toggleScreenShare()" title="Transmitir Tela na Sala" class="p-1.5 rounded hover:bg-[#35373c] text-[#b5bac1] hover:text-white cursor-pointer">
               <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9.75 17L9 20l-1 1h8l-1-1-.75-3M3 13h18M5 17h14a2 2 0 002-2V5a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"/></svg>
             </button>
@@ -260,7 +256,11 @@
             <span class="hidden sm:inline text-[#3f4147]">|</span>
             <p id="active-channel-topic" class="hidden sm:block text-xs text-[#949ba4] truncate">Bate-papo principal da galera</p>
           </div>
-          <div class="flex items-center gap-2 shrink-0">
+          <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
+            <button type="button" onclick="openPeerReportModal()" title="Testador de Conexão entre Membros & Reportador de Problemas" class="flex items-center gap-1.5 px-2.5 py-1 rounded text-xs font-semibold bg-[#f0b232]/15 hover:bg-[#f0b232]/30 text-[#f0b232] border border-[#f0b232]/40 cursor-pointer transition">
+              <span>🛠️</span>
+              <span class="hidden lg:inline">Reportar / P2P</span>
+            </button>
             <button type="button" onclick="openDiagnosticsModal()" title="Checklist de Verificação (Microfone, Áudio, Firewall e Rede)" class="flex items-center gap-1.5 px-2.5 py-1 rounded text-xs font-semibold bg-[#5865f2]/20 hover:bg-[#5865f2]/35 text-[#949cf7] border border-[#5865f2]/40 cursor-pointer transition">
               <span>🩺</span>
               <span class="hidden md:inline">Checklist</span>
@@ -278,7 +278,7 @@
               <svg class="w-4 h-4 text-[#23a55a]" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9.75 17L9 20l-1 1h8l-1-1-.75-3M3 13h18M5 17h14a2 2 0 002-2V5a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"/></svg>
               <span class="hidden sm:inline">Transmitir</span>
             </button>
-            <div class="relative hidden sm:block">
+            <div class="relative hidden xl:block">
               <input id="search-input" oninput="renderMessages()" type="text" placeholder="Buscar" class="w-32 focus:w-44 transition-all bg-[#1e1f22] text-xs text-[#dbdee1] placeholder-[#80848e] rounded px-2.5 py-1.5 outline-none" />
             </div>
             <button type="button" onclick="toggleMembersDrawer()" title="Mostrar/Ocultar Membros" class="p-1.5 rounded text-[#b5bac1] hover:text-white hover:bg-[#35373c] cursor-pointer">
@@ -333,9 +333,13 @@
               <span class="w-1.5 h-1.5 rounded-full bg-white live-dot"></span> AO VIVO
             </span>
           </div>
-          <div class="flex items-center gap-2">
+          <div class="flex items-center gap-1.5 sm:gap-2">
+            <button type="button" onclick="openPeerReportModal()" title="Ver Conexão com cada Membro e Reportar Problema" class="flex items-center gap-1.5 px-2.5 py-1 rounded text-xs font-semibold bg-[#f0b232]/15 hover:bg-[#f0b232]/30 text-[#f0b232] border border-[#f0b232]/40 cursor-pointer transition">
+              <span>🛠️ Reportar / P2P</span>
+            </button>
             <button type="button" onclick="openDiagnosticsModal()" title="Checklist de Diagnóstico de Áudio e Conexão" class="flex items-center gap-1.5 px-2.5 py-1 rounded text-xs font-semibold bg-[#5865f2]/20 hover:bg-[#5865f2]/35 text-[#949cf7] border border-[#5865f2]/40 cursor-pointer transition">
-              <span>🩺 Checklist</span>
+              <span>🩺</span>
+              <span class="hidden sm:inline">Checklist</span>
             </button>
             <button type="button" onclick="openNetworkModal()" title="Monitor de Rede e Admin" class="flex items-center gap-1.5 px-2.5 py-1 rounded text-xs font-semibold bg-[#232428] hover:bg-[#2b2d31] text-[#dbdee1] border border-[#35373c] cursor-pointer transition">
               <span id="stage-net-dot" class="w-2 h-2 rounded-full bg-[#23a55a]"></span>
@@ -355,7 +359,10 @@
               <div class="w-10 h-10 border-4 border-[#5865f2] border-t-transparent rounded-full animate-spin mb-3"></div>
               <p id="stage-waiting-text" class="text-sm font-semibold text-white">Conectando à transmissão de tela...</p>
               <p class="text-xs text-[#949ba4] mt-1">Sincronizando vídeo direto com o transmissor</p>
-              <button type="button" onclick="retryWatchStream()" class="mt-3 px-3 py-1.5 rounded bg-[#5865f2] hover:bg-[#4752c4] text-white text-xs font-semibold cursor-pointer">🔄 Reconectar Vídeo</button>
+              <div class="mt-3 flex items-center gap-2">
+                <button type="button" onclick="retryWatchStream()" class="px-3 py-1.5 rounded bg-[#5865f2] hover:bg-[#4752c4] text-white text-xs font-semibold cursor-pointer">🔄 Reconectar Vídeo</button>
+                <button type="button" onclick="openPeerReportModal()" class="px-3 py-1.5 rounded bg-[#f0b232]/20 hover:bg-[#f0b232]/35 text-[#f0b232] text-xs font-semibold cursor-pointer">🛠️ Ver Motivo</button>
+              </div>
             </div>
             <div class="absolute top-3 left-3 flex items-center gap-2 pointer-events-none">
               <span class="flex items-center gap-1.5 bg-[#f23f43] text-white text-[11px] font-extrabold uppercase px-2.5 py-1 rounded shadow">
@@ -452,6 +459,28 @@
     const docPath = (colName, id) => doc(db, 'artifacts', APP_ID, 'public', 'data', colName, id);
 
     // =========================================================================
+    // LOGGER DE EVENTOS DE REDE & WEBRTC (PARA RELATÓRIO DE DIAGNÓSTICO)
+    // =========================================================================
+    const MAX_DIAG_LOGS = 90;
+    const diagEventLog = [];
+    let peerReportRefreshTimer = null;
+    let lastIceProbeSummary = null;
+
+    function logNetEvent(category, message, extra = null) {
+      const now = new Date();
+      const time = now.toTimeString().slice(0, 8) + '.' + String(now.getMilliseconds()).padStart(3, '0');
+      diagEventLog.push({
+        t: time,
+        cat: category,
+        msg: message,
+        extra: extra || undefined
+      });
+      if (diagEventLog.length > MAX_DIAG_LOGS) {
+        diagEventLog.shift();
+      }
+    }
+
+    // =========================================================================
     // ESTADO DA APLICAÇÃO
     // =========================================================================
     let currentUser = null;
@@ -468,6 +497,7 @@
     let membersDrawerOpen = true;
 
     let connectedVoiceChannelId = null;
+    let isJoiningVoice = false;
     let voiceViewMode = 'text';
     let watchingStreamId = null;
     let isSharingScreen = false;
@@ -517,21 +547,9 @@
     }
 
     function rebuildActiveVoiceStates() {
-      const now = Date.now();
       const filtered = {};
       Object.entries(rawVoiceStates).forEach(([key, state]) => {
         if (!state || !state.channelId) return;
-        const uRecord = usersMap[key];
-        const lastSeen = state.lastPing || state.joinedAt || 0;
-        const isStale = lastSeen > 0 && (now - lastSeen) > 25000;
-        const isUserOffline = uRecord && uRecord.status === 'offline' && isStale;
-
-        if (isStale || isUserOffline) {
-          if (isCloudReady && currentUser && key !== normUser(currentUser.username)) {
-            deleteDoc(docPath('voiceStates', key)).catch(() => {});
-          }
-          return;
-        }
         filtered[key] = state;
       });
       voiceStatesMap = filtered;
@@ -731,6 +749,446 @@
     }
 
     // =========================================================================
+    // TESTADOR DE CONEXÃO ENTRE MEMBROS & REPORTADOR DE PROBLEMAS
+    // =========================================================================
+    async function collectPeerSnapshot(peerUsername) {
+      const entry = peerConnections[peerUsername];
+      const vState = voiceStatesMap[peerUsername];
+      const uInfo = usersMap[peerUsername];
+      const displayName = vState?.name || uInfo?.name || peerUsername;
+
+      if (!entry || !entry.pc) {
+        return {
+          username: peerUsername,
+          name: displayName,
+          hasPc: false,
+          connectionState: 'sem-conexao',
+          iceConnectionState: 'sem-conexao',
+          iceGatheringState: 'n/a',
+          signalingState: 'n/a',
+          route: null,
+          audioIn: null,
+          audioOut: null,
+          videoIn: null,
+          videoOut: null,
+          remoteTracks: { audio: 0, video: 0 },
+          diagnosis: 'Nenhuma conexão WebRTC iniciada com este membro.'
+        };
+      }
+
+      const pc = entry.pc;
+      const snap = {
+        username: peerUsername,
+        name: displayName,
+        hasPc: true,
+        connectionState: pc.connectionState || 'unknown',
+        iceConnectionState: pc.iceConnectionState || 'unknown',
+        iceGatheringState: pc.iceGatheringState || 'unknown',
+        signalingState: pc.signalingState || 'unknown',
+        route: null,
+        audioIn: null,
+        audioOut: null,
+        videoIn: null,
+        videoOut: null,
+        remoteTracks: {
+          audio: remoteStreams[peerUsername]?.audio?.getAudioTracks().map(t => `${t.readyState}${t.muted ? '(muted)' : ''}`) || [],
+          video: remoteStreams[peerUsername]?.screen?.getVideoTracks().map(t => `${t.readyState}${t.muted ? '(muted)' : ''}`) || []
+        },
+        diagnosis: ''
+      };
+
+      try {
+        const stats = await pc.getStats();
+        const localCands = {};
+        const remoteCands = {};
+        let selectedPair = null;
+
+        stats.forEach(r => {
+          if (r.type === 'local-candidate') localCands[r.id] = r;
+          if (r.type === 'remote-candidate') remoteCands[r.id] = r;
+        });
+
+        stats.forEach(r => {
+          if (r.type === 'transport' && r.selectedCandidatePairId) {
+            selectedPair = stats.get(r.selectedCandidatePairId);
+          }
+          if (!selectedPair && r.type === 'candidate-pair' && (r.nominated || r.state === 'succeeded')) {
+            selectedPair = r;
+          }
+          if (r.type === 'inbound-rtp' && r.kind === 'audio') {
+            snap.audioIn = {
+              bytes: r.bytesReceived || 0,
+              packets: r.packetsReceived || 0,
+              lost: r.packetsLost || 0,
+              jitterMs: r.jitter ? Number((r.jitter * 1000).toFixed(1)) : 0
+            };
+          }
+          if (r.type === 'outbound-rtp' && r.kind === 'audio') {
+            snap.audioOut = {
+              bytes: r.bytesSent || 0,
+              packets: r.packetsSent || 0
+            };
+          }
+          if (r.type === 'inbound-rtp' && r.kind === 'video') {
+            snap.videoIn = {
+              bytes: r.bytesReceived || 0,
+              framesDecoded: r.framesDecoded || 0,
+              framesDropped: r.framesDropped || 0,
+              width: r.frameWidth || 0,
+              height: r.frameHeight || 0,
+              fps: r.framesPerSecond ? Math.round(r.framesPerSecond) : 0,
+              lost: r.packetsLost || 0
+            };
+          }
+          if (r.type === 'outbound-rtp' && r.kind === 'video') {
+            snap.videoOut = {
+              bytes: r.bytesSent || 0,
+              framesEncoded: r.framesEncoded || 0,
+              width: r.frameWidth || 0,
+              height: r.frameHeight || 0,
+              fps: r.framesPerSecond ? Math.round(r.framesPerSecond) : 0,
+              limitation: r.qualityLimitationReason || 'none'
+            };
+          }
+        });
+
+        if (selectedPair) {
+          const lc = localCands[selectedPair.localCandidateId];
+          const rc = remoteCands[selectedPair.remoteCandidateId];
+          snap.route = {
+            state: selectedPair.state,
+            rttMs: selectedPair.currentRoundTripTime != null ? Math.round(selectedPair.currentRoundTripTime * 1000) : null,
+            localType: lc ? `${lc.candidateType}/${lc.protocol}` : 'desconhecido',
+            remoteType: rc ? `${rc.candidateType}/${rc.protocol}` : 'desconhecido',
+            relayUsed: (lc?.candidateType === 'relay' || rc?.candidateType === 'relay')
+          };
+        }
+      } catch (e) {
+        snap.diagnosis = 'Erro ao ler getStats(): ' + e.message;
+      }
+
+      if (!snap.diagnosis) {
+        if (snap.iceConnectionState === 'failed' || snap.connectionState === 'failed') {
+          snap.diagnosis = 'FALHA ICE/NAT: Os dois navegadores não conseguiram abrir túnel de mídia (provável bloqueio de firewall/porta ou TURN indisponível).';
+        } else if (snap.iceConnectionState === 'checking' || snap.connectionState === 'connecting') {
+          snap.diagnosis = 'NEGOCIANDO: Tentando fechar conexão direta ou via TURN São Paulo...';
+        } else if (snap.iceConnectionState === 'disconnected') {
+          snap.diagnosis = 'INSTÁVEL: Conexão caiu temporariamente e está tentando reconectar.';
+        } else if (snap.iceConnectionState === 'connected' || snap.iceConnectionState === 'completed') {
+          if (vState?.isStreaming && watchingStreamId === peerUsername && (!snap.videoIn || snap.videoIn.framesDecoded === 0)) {
+            snap.diagnosis = 'TELA PRETA DETECTADA: Conexão de voz OK, mas 0 quadros de vídeo recebidos/decodificados deste membro.';
+          } else if (snap.audioIn && snap.audioIn.bytes === 0) {
+            snap.diagnosis = 'CONECTADO SEM ÁUDIO RECEBIDO: Túnel aberto, mas 0 bytes de áudio chegando (outro membro pode estar mutado ou sem microfone).';
+          } else {
+            snap.diagnosis = snap.route?.relayUsed
+              ? 'OK (Via Servidor TURN São Paulo 129.148.57.27).'
+              : 'OK (Conexão P2P Direta de baixa latência).';
+          }
+        } else {
+          snap.diagnosis = `Estado atual: ICE=${snap.iceConnectionState}, Sinalização=${snap.signalingState}.`;
+        }
+      }
+
+      return snap;
+    }
+
+    async function runQuickIceProbe() {
+      const result = { host: false, srflx: false, relay: false, relayIps: [], errors: [] };
+      try {
+        const pc = new RTCPeerConnection(RTC_CONFIG);
+        pc.createDataChannel('probe');
+        pc.onicecandidate = (ev) => {
+          if (ev.candidate && ev.candidate.candidate) {
+            const c = ev.candidate.candidate;
+            if (c.includes('typ host')) result.host = true;
+            if (c.includes('typ srflx')) result.srflx = true;
+            if (c.includes('typ relay')) {
+              result.relay = true;
+              const parts = c.split(' ');
+              if (parts[4] && !result.relayIps.includes(parts[4])) result.relayIps.push(parts[4]);
+            }
+          }
+        };
+        pc.onicecandidateerror = (ev) => {
+          result.errors.push(`${ev.errorCode || ''} ${ev.errorText || ''} (${ev.url || ''})`.trim());
+        };
+        const offer = await pc.createOffer();
+        await pc.setLocalDescription(offer);
+        await new Promise(r => setTimeout(r, 2400));
+        pc.close();
+      } catch (e) {
+        result.errors.push(e.message);
+      }
+      lastIceProbeSummary = { ...result, testedAt: new Date().toLocaleTimeString('pt-BR') };
+      logNetEvent('PROBE', `ICE Probe concluído: host=${result.host} srflx=${result.srflx} relay=${result.relay}`, result.errors.length ? result.errors.join('; ') : null);
+      return lastIceProbeSummary;
+    }
+
+    async function buildFullDiagnosticReport(userNote = '') {
+      const me = currentUser ? normUser(currentUser.username) : 'deslogado';
+      const roomPeers = connectedVoiceChannelId
+        ? Object.values(voiceStatesMap).filter(v => v.channelId === connectedVoiceChannelId && normUser(v.username) !== me)
+        : [];
+
+      const peerIds = Array.from(new Set([
+        ...roomPeers.map(p => normUser(p.username)),
+        ...Object.keys(peerConnections)
+      ]));
+
+      const peersReport = [];
+      for (const pid of peerIds) {
+        peersReport.push(await collectPeerSnapshot(pid));
+      }
+
+      const stageVid = document.getElementById('stage-video');
+      const reportObj = {
+        app: 'FubasCord Diagnostic Report',
+        generatedAt: new Date().toISOString(),
+        localTime: new Date().toLocaleString('pt-BR'),
+        problemDescription: userNote || '(não informada)',
+        environment: {
+          url: window.location.href,
+          isSecureContext: window.isSecureContext,
+          userAgent: navigator.userAgent,
+          onLine: navigator.onLine
+        },
+        me: {
+          username: me,
+          connectedVoiceChannelId,
+          voiceViewMode,
+          isMuted,
+          isDeafened,
+          isSharingScreen,
+          watchingStreamId,
+          localMicTracks: localMicStream ? localMicStream.getAudioTracks().map(t => ({ label: t.label, state: t.readyState, enabled: t.enabled, muted: t.muted })) : [],
+          localScreenTracks: localScreenStream ? localScreenStream.getTracks().map(t => ({ kind: t.kind, state: t.readyState, enabled: t.enabled, settings: t.getSettings ? { w: t.getSettings().width, h: t.getSettings().height, fps: t.getSettings().frameRate } : null })) : [],
+          stageVideoState: stageVid ? {
+            hasSrcObject: Boolean(stageVid.srcObject),
+            readyState: stageVid.readyState,
+            paused: stageVid.paused,
+            muted: stageVid.muted,
+            videoWidth: stageVid.videoWidth,
+            videoHeight: stageVid.videoHeight
+          } : null
+        },
+        iceServersConfigured: RTC_CONFIG.iceServers.map(s => s.urls),
+        lastIceProbe: lastIceProbeSummary,
+        roomOccupants: Object.values(voiceStatesMap)
+          .filter(v => !connectedVoiceChannelId || v.channelId === connectedVoiceChannelId)
+          .map(v => ({ user: v.username, channel: v.channelId, muted: v.isMuted, streaming: v.isStreaming })),
+        peers: peersReport,
+        recentEvents: diagEventLog.slice(-50)
+      };
+
+      return JSON.stringify(reportObj, null, 2);
+    }
+
+    async function renderPeerReportContent() {
+      const container = document.getElementById('peer-report-dynamic');
+      if (!container) return;
+
+      const me = currentUser ? normUser(currentUser.username) : '';
+      const roomPeers = connectedVoiceChannelId
+        ? Object.values(voiceStatesMap).filter(v => v.channelId === connectedVoiceChannelId && normUser(v.username) !== me)
+        : [];
+      const peerIds = Array.from(new Set([
+        ...roomPeers.map(p => normUser(p.username)),
+        ...Object.keys(peerConnections)
+      ]));
+
+      let peersHtml = '';
+      if (!connectedVoiceChannelId) {
+        peersHtml = `
+          <div class="bg-[#232428] border border-[#35373c] rounded-lg p-3.5 text-center">
+            <p class="text-xs font-semibold text-white">Você não está em uma sala de voz agora</p>
+            <p class="text-[11px] text-[#949ba4] mt-1">Entre em uma sala de voz com seus amigos para inspecionar a conexão ponto a ponto de cada membro, ou rode o teste de servidor TURN abaixo.</p>
+          </div>
+        `;
+      } else if (peerIds.length === 0) {
+        peersHtml = `
+          <div class="bg-[#232428] border border-[#35373c] rounded-lg p-3.5 text-center">
+            <p class="text-xs font-semibold text-white">Aguardando outros membros na sala</p>
+            <p class="text-[11px] text-[#949ba4] mt-1">Assim que um amigo entrar nesta sala de voz, o status da conexão dele aparecerá aqui em tempo real.</p>
+          </div>
+        `;
+      } else {
+        const cards = [];
+        for (const pid of peerIds) {
+          const s = await collectPeerSnapshot(pid);
+          const isOk = s.iceConnectionState === 'connected' || s.iceConnectionState === 'completed';
+          const isWarn = s.iceConnectionState === 'checking' || s.iceConnectionState === 'connecting' || s.iceConnectionState === 'disconnected';
+          const badgeClass = isOk
+            ? 'bg-[#23a55a]/20 text-[#23a55a]'
+            : (isWarn ? 'bg-[#f0b232]/20 text-[#f0b232]' : 'bg-[#f23f43]/20 text-[#f23f43]');
+
+          const routeText = s.route
+            ? `${s.route.relayUsed ? '🟠 TURN Oracle SP' : '🟢 P2P Direto'} (${s.route.localType} ↔ ${s.route.remoteType})${s.route.rttMs != null ? ` · ${s.route.rttMs}ms` : ''}`
+            : 'Sem rota ativa ainda';
+
+          const audioText = s.audioIn
+            ? `Recebido: ${(s.audioIn.bytes / 1024).toFixed(1)} KB (perda: ${s.audioIn.lost}, jitter: ${s.audioIn.jitterMs}ms)`
+            : 'Nenhum áudio recebido';
+
+          const videoText = s.videoIn
+            ? `Recebido: ${s.videoIn.width}x${s.videoIn.height} @ ${s.videoIn.fps}fps (${s.videoIn.framesDecoded} quadros, ${s.videoIn.framesDropped} perdidos)`
+            : (s.videoOut
+                ? `Enviando: ${s.videoOut.width}x${s.videoOut.height} @ ${s.videoOut.fps}fps (limite: ${s.videoOut.limitation})`
+                : 'Sem vídeo ativo');
+
+          cards.push(`
+            <div class="bg-[#232428] border border-[#35373c] rounded-lg p-3 space-y-2">
+              <div class="flex items-center justify-between gap-2">
+                <div class="min-w-0">
+                  <p class="text-xs font-bold text-white truncate">${escapeHtml(s.name)} <span class="text-[#949ba4] font-normal">@${escapeHtml(s.username)}</span></p>
+                  <p class="text-[10px] text-[#949ba4] font-mono">ICE: ${s.iceConnectionState} · Conn: ${s.connectionState} · Sig: ${s.signalingState}</p>
+                </div>
+                <div class="flex items-center gap-1.5 shrink-0">
+                  <span class="px-2 py-0.5 rounded text-[10px] font-bold uppercase ${badgeClass}">${s.iceConnectionState}</span>
+                  <button type="button" onclick="forceReconnectPeer('${s.username}')" title="Recriar conexão com este membro" class="px-2 py-1 rounded bg-[#383a40] hover:bg-[#5865f2] text-white text-[10px] font-semibold cursor-pointer transition">🔄 Reconectar</button>
+                </div>
+              </div>
+              <div class="text-[11px] space-y-1 bg-[#1e1f22] rounded p-2 font-mono text-[#dbdee1]">
+                <div><span class="text-[#949ba4]">Rota:</span> ${escapeHtml(routeText)}</div>
+                <div><span class="text-[#949ba4]">Áudio:</span> ${escapeHtml(audioText)}</div>
+                <div><span class="text-[#949ba4]">Vídeo:</span> ${escapeHtml(videoText)}</div>
+              </div>
+              <p class="text-[11px] ${s.diagnosis.includes('FALHA') || s.diagnosis.includes('TELA PRETA') ? 'text-[#f23f43] font-semibold' : 'text-[#b5bac1]'}">${escapeHtml(s.diagnosis)}</p>
+            </div>
+          `);
+        }
+        peersHtml = cards.join('');
+      }
+
+      const probeText = lastIceProbeSummary
+        ? `Último teste (${lastIceProbeSummary.testedAt}): Host=${lastIceProbeSummary.host ? 'OK' : 'Não'} · STUN=${lastIceProbeSummary.srflx ? 'OK' : 'Não'} · TURN Oracle=${lastIceProbeSummary.relay ? 'OK (' + lastIceProbeSummary.relayIps.join(', ') + ')' : 'BLOQUEADO/FALHOU'}${lastIceProbeSummary.errors.length ? ' · Erros: ' + lastIceProbeSummary.errors.length : ''}`
+        : 'Clique em "Testar TURN Agora" para verificar se seu roteador alcança o servidor de São Paulo.';
+
+      const logsPreview = diagEventLog.slice(-12).reverse().map(l =>
+        `<div class="text-[10px] font-mono text-[#b5bac1] truncate"><span class="text-[#80848e]">${l.t}</span> <span class="text-[#949cf7]">[${l.cat}]</span> ${escapeHtml(l.msg)}</div>`
+      ).join('') || '<div class="text-[10px] text-[#80848e]">Nenhum evento registrado ainda.</div>';
+
+      container.innerHTML = `
+        <div class="space-y-2">
+          <div class="flex items-center justify-between">
+            <span class="text-[11px] font-bold uppercase text-[#949ba4]">Conexão com cada membro na sala (${peerIds.length})</span>
+            <span class="text-[10px] text-[#23a55a]">● Atualização ao vivo (2s)</span>
+          </div>
+          ${peersHtml}
+        </div>
+
+        <div class="bg-[#232428] border border-[#35373c] rounded-lg p-3 flex items-center justify-between gap-2">
+          <div class="min-w-0">
+            <p class="text-[11px] font-bold text-white">Teste do Servidor TURN (Oracle São Paulo)</p>
+            <p class="text-[10px] text-[#949ba4] mt-0.5 break-words">${escapeHtml(probeText)}</p>
+          </div>
+          <button type="button" onclick="triggerInlineIceProbe()" class="px-2.5 py-1.5 rounded bg-[#5865f2] hover:bg-[#4752c4] text-white text-[11px] font-semibold cursor-pointer shrink-0 transition">⚡ Testar TURN</button>
+        </div>
+
+        <div class="bg-[#1e1f22] border border-[#2b2d31] rounded-lg p-2.5 space-y-1">
+          <p class="text-[10px] font-bold uppercase text-[#949ba4]">Últimos eventos de rede (${diagEventLog.length} salvos)</p>
+          <div class="max-h-28 overflow-y-auto space-y-0.5">${logsPreview}</div>
+        </div>
+      `;
+    }
+
+    window.triggerInlineIceProbe = async () => {
+      showToast('Testando servidor STUN/TURN...');
+      await runQuickIceProbe();
+      await renderPeerReportContent();
+      showToast(lastIceProbeSummary?.relay ? '✅ Servidor TURN de São Paulo respondeu!' : '⚠️ TURN não respondeu neste teste.');
+    };
+
+    window.forceReconnectPeer = async (rawPeer) => {
+      const peer = normUser(rawPeer);
+      if (!peer || !currentUser || !connectedVoiceChannelId) return;
+      logNetEvent('ACTION', `Reconexão manual solicitada com @${peer}`);
+      destroyPeerEntry(peer);
+      ensurePeerEntry(peer);
+      if (isCloudReady) {
+        await addDoc(colPath('webrtcSignals'), {
+          from: normUser(currentUser.username),
+          to: peer,
+          type: 'request-stream',
+          timestamp: Date.now()
+        }).catch(() => {});
+      }
+      showToast(`🔄 Reconectando com @${peer}...`);
+      renderPeerReportContent();
+    };
+
+    window.copyDiagnosticReport = async () => {
+      const note = document.getElementById('report-problem-note')?.value?.trim() || '';
+      if (!lastIceProbeSummary) {
+        await runQuickIceProbe();
+      }
+      const reportText = await buildFullDiagnosticReport(note);
+      try {
+        await navigator.clipboard.writeText(reportText);
+        showToast('📋 Relatório técnico copiado! Cole no chat para análise.');
+      } catch (e) {
+        window.downloadDiagnosticReport();
+      }
+    };
+
+    window.downloadDiagnosticReport = async () => {
+      const note = document.getElementById('report-problem-note')?.value?.trim() || '';
+      if (!lastIceProbeSummary) {
+        await runQuickIceProbe();
+      }
+      const reportText = await buildFullDiagnosticReport(note);
+      const blob = new Blob([reportText], { type: 'application/json;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      const uname = currentUser ? normUser(currentUser.username) : 'membro';
+      a.href = url;
+      a.download = `fubascord-relatorio-${uname}-${Date.now()}.json`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+      showToast('⬇️ Relatório baixado! Envie o arquivo para análise.');
+    };
+
+    window.openPeerReportModal = () => {
+      openModal(`
+        <div class="p-5 space-y-3.5 max-h-[90vh] overflow-y-auto">
+          <div class="flex items-center justify-between">
+            <div>
+              <h3 class="text-lg font-bold text-white">🛠️ Testador de Conexão & Reportador</h3>
+              <p class="text-xs text-[#949ba4]">Veja o status real com cada membro e gere um relatório técnico</p>
+            </div>
+            <button type="button" onclick="closeModal()" class="text-[#949ba4] hover:text-white cursor-pointer">✕</button>
+          </div>
+
+          <div id="peer-report-dynamic" class="space-y-3">
+            <div class="text-xs text-[#949ba4] text-center py-4">Coletando métricas WebRTC...</div>
+          </div>
+
+          <div class="bg-[#232428] border border-[#f0b232]/40 rounded-lg p-3 space-y-2">
+            <label class="block text-[11px] font-bold uppercase text-[#f0b232]">📝 Reportar Problema (opcional)</label>
+            <input id="report-problem-note" type="text" placeholder="Ex: Tela do João ficou preta / Voz robotizada / Não ouço o Pedro" class="w-full bg-[#1e1f22] text-white rounded px-3 py-2 text-xs outline-none focus:ring-2 focus:ring-[#f0b232]" />
+            <div class="flex flex-wrap items-center gap-2 pt-1">
+              <button type="button" onclick="copyDiagnosticReport()" class="flex-1 py-2 px-3 rounded bg-[#5865f2] hover:bg-[#4752c4] text-white text-xs font-bold cursor-pointer transition">📋 Copiar Relatório Completo</button>
+              <button type="button" onclick="downloadDiagnosticReport()" class="py-2 px-3 rounded bg-[#383a40] hover:bg-[#43464d] text-white text-xs font-semibold cursor-pointer transition">⬇️ Baixar .json</button>
+            </div>
+            <p class="text-[10px] text-[#949ba4]">Envie o relatório copiado para o Admin (ou cole direto na conversa com a IA) para identificarmos a causa exata do problema.</p>
+          </div>
+        </div>
+      `, 'max-w-xl');
+
+      renderPeerReportContent();
+      if (peerReportRefreshTimer) clearInterval(peerReportRefreshTimer);
+      peerReportRefreshTimer = setInterval(() => {
+        if (document.getElementById('peer-report-dynamic')) {
+          renderPeerReportContent();
+        } else {
+          clearInterval(peerReportRefreshTimer);
+          peerReportRefreshTimer = null;
+        }
+      }, 2000);
+    };
+
+    // =========================================================================
     // AÇÕES EXCLUSIVAS DO ADMIN (EXPULSAR DA CALL & EXCLUIR PERFIL)
     // =========================================================================
     window.adminKickFromVoice = async (rawTargetUsername, e) => {
@@ -916,30 +1374,12 @@
 
       setCheck('webrtc', 'loading', 'Testando portas UDP / STUN / TURN no seu roteador...');
       try {
-        const testPc = new RTCPeerConnection(RTC_CONFIG);
-        testPc.createDataChannel('diag');
-        const foundTypes = new Set();
-
-        testPc.onicecandidate = (ev) => {
-          if (ev.candidate && ev.candidate.candidate) {
-            const c = ev.candidate.candidate;
-            if (c.includes('typ host')) foundTypes.add('host');
-            if (c.includes('typ srflx')) foundTypes.add('srflx');
-            if (c.includes('typ relay')) foundTypes.add('relay');
-          }
-        };
-
-        const offer = await testPc.createOffer();
-        await testPc.setLocalDescription(offer);
-
-        await new Promise(resolve => setTimeout(resolve, 2600));
-        testPc.close();
-
-        if (foundTypes.has('srflx') && foundTypes.has('relay')) {
+        const probe = await runQuickIceProbe();
+        if (probe.srflx && probe.relay) {
           setCheck('webrtc', 'ok', 'Excelente! Conexão direta (STUN) e servidor próprio de São Paulo (TURN) liberados.');
-        } else if (foundTypes.has('relay')) {
+        } else if (probe.relay) {
           setCheck('webrtc', 'ok', 'Conectado via servidor próprio de São Paulo (129.148.57.27) com baixa latência!');
-        } else if (foundTypes.has('srflx')) {
+        } else if (probe.srflx) {
           setCheck('webrtc', 'ok', 'Conexão direta P2P liberada no seu roteador.');
         } else {
           setCheck('webrtc', 'err', 'Roteador/Firewall bloqueando WebRTC! Tente usar o 5G/4G do celular ou desativar VPN/Antivírus.');
@@ -1005,9 +1445,10 @@
             </div>
           </div>
 
-          <div class="flex items-center justify-between pt-2 border-t border-[#26272d]">
-            <button type="button" onclick="runFullDiagnostics()" class="px-3.5 py-2 rounded bg-[#5865f2] hover:bg-[#4752c4] text-white text-xs font-semibold cursor-pointer">🔄 Rodar Teste Novamente</button>
-            <button type="button" onclick="closeModal()" class="px-4 py-2 rounded bg-[#23a55a] hover:bg-[#1a8245] text-white text-xs font-semibold cursor-pointer">Tudo Pronto</button>
+          <div class="flex items-center justify-between pt-2 border-t border-[#26272d] gap-2">
+            <button type="button" onclick="runFullDiagnostics()" class="px-3 py-2 rounded bg-[#5865f2] hover:bg-[#4752c4] text-white text-xs font-semibold cursor-pointer">🔄 Rodar Teste</button>
+            <button type="button" onclick="openPeerReportModal()" class="px-3 py-2 rounded bg-[#f0b232]/20 hover:bg-[#f0b232]/35 text-[#f0b232] text-xs font-semibold cursor-pointer">🛠️ Reportar Problema</button>
+            <button type="button" onclick="closeModal()" class="px-3.5 py-2 rounded bg-[#23a55a] hover:bg-[#1a8245] text-white text-xs font-semibold cursor-pointer">Pronto</button>
           </div>
         </div>
       `);
@@ -1109,6 +1550,7 @@
         onAuthStateChanged(auth, async (user) => {
           if (!user) return;
           isCloudReady = true;
+          logNetEvent('SYSTEM', 'Firebase autenticado e pronto.');
           syncDot.className = 'w-2 h-2 rounded-full bg-[#23a55a]';
           syncText.textContent = 'Conectado ao servidor em tempo real';
           await ensureDefaultServer();
@@ -1120,6 +1562,7 @@
         });
       } catch (err) {
         console.error(err);
+        logNetEvent('ERROR', 'Falha ao iniciar Firebase: ' + err.message);
         syncDot.className = 'w-2 h-2 rounded-full bg-[#f23f43]';
         syncText.textContent = 'Erro ao conectar no servidor';
       }
@@ -1146,7 +1589,7 @@
           authorName: 'FubasCord Bot',
           authorEmoji: '🤖',
           authorColor: '#5865f2',
-          text: 'Bem-vindos ao **FubasCord**! Servidor de voz e live conectado em São Paulo. Clique em **🩺 Checklist** se quiser testar seu microfone antes da call.',
+          text: 'Bem-vindos ao **FubasCord**! Servidor de voz e live conectado em São Paulo. Clique em **🛠️ Reportar / P2P** no topo caso queira ver o status da conexão com cada amigo.',
           timestamp: Date.now()
         });
       }
@@ -1256,9 +1699,10 @@
         const prevVoiceJson = JSON.stringify(voiceStatesMap);
         rebuildActiveVoiceStates();
 
-        if (connectedVoiceChannelId && currentUser) {
+        if (connectedVoiceChannelId && currentUser && !isJoiningVoice) {
           const me = normUser(currentUser.username);
           if (!rawVoiceStates[me]) {
+            logNetEvent('VOICE', 'voiceState local removido do Firestore -> desconectando da sala.');
             if (isSharingScreen) stopScreenShare(true);
             closeAllWebRTC();
             connectedVoiceChannelId = null;
@@ -1270,6 +1714,7 @@
         }
 
         if (watchingStreamId && (!voiceStatesMap[watchingStreamId] || !voiceStatesMap[watchingStreamId].isStreaming)) {
+          logNetEvent('SCREEN', `Transmissão de @${watchingStreamId} encerrada.`);
           showToast('A transmissão de tela foi encerrada.');
           watchingStreamId = null;
           const videoEl = document.getElementById('stage-video');
@@ -1461,6 +1906,7 @@
       localStorage.setItem('fubascord_session', JSON.stringify({ username: normalized.username, passwordHash: normalized.passwordHash }));
       document.getElementById('auth-screen').classList.add('hidden');
       document.getElementById('app').classList.remove('hidden');
+      logNetEvent('AUTH', `Login realizado como @${normalized.username}`);
       renderAll();
 
       if (openChecklist) {
@@ -1544,8 +1990,10 @@
           video: false
         });
         localMicStream.getAudioTracks().forEach(t => { t.enabled = !isMuted; });
+        logNetEvent('MIC', `Microfone capturado: ${localMicStream.getAudioTracks()[0]?.label || 'padrão'}`);
         return localMicStream;
       } catch (err) {
+        logNetEvent('MIC', `Erro ao capturar microfone: ${err.name} - ${err.message}`);
         showToast('Microfone não permitido! Abra o 🩺 Checklist no topo para liberar.');
         return null;
       }
@@ -1554,6 +2002,7 @@
     function destroyPeerEntry(rawPeerUsername) {
       const peerUsername = normUser(rawPeerUsername);
       if (peerConnections[peerUsername]) {
+        logNetEvent('PEER', `Encerrando conexão com @${peerUsername}`);
         try { peerConnections[peerUsername].pc.close(); } catch (e) {}
         delete peerConnections[peerUsername];
       }
@@ -1566,6 +2015,7 @@
       const peerUsername = normUser(rawPeerUsername);
       if (peerConnections[peerUsername]) return peerConnections[peerUsername];
 
+      logNetEvent('PEER', `Criando RTCPeerConnection com @${peerUsername}`);
       const pc = new RTCPeerConnection(RTC_CONFIG);
       const entry = {
         pc,
@@ -1598,6 +2048,7 @@
           if (!isCloudReady || !currentUser || !connectedVoiceChannelId) return;
           entry.makingOffer = true;
           await pc.setLocalDescription();
+          logNetEvent('SIG', `Enviando ${pc.localDescription.type} para @${peerUsername}`);
           await addDoc(colPath('webrtcSignals'), {
             from: normUser(currentUser.username),
             to: peerUsername,
@@ -1606,6 +2057,7 @@
             timestamp: Date.now()
           });
         } catch (err) {
+          logNetEvent('ERROR', `Erro na negociação com @${peerUsername}: ${err.message}`);
           console.warn('Negotiation error:', err);
         } finally {
           entry.makingOffer = false;
@@ -1624,10 +2076,15 @@
         }
       };
 
+      pc.onicecandidateerror = (ev) => {
+        logNetEvent('ICE-ERR', `@${peerUsername}: ${ev.errorCode || ''} ${ev.errorText || ''} (${ev.url || ''})`);
+      };
+
       pc.ontrack = (event) => {
         const track = event.track;
         const incomingStream = event.streams && event.streams[0];
         const isScreen = track.kind === 'video' || (incomingStream && incomingStream.getVideoTracks().length > 0);
+        logNetEvent('TRACK', `Recebido ${track.kind} (${isScreen ? 'tela' : 'voz'}) de @${peerUsername} [state=${track.readyState}, muted=${track.muted}]`);
 
         if (isScreen) {
           const targetScreen = remoteStreams[peerUsername].screen;
@@ -1636,11 +2093,13 @@
             targetScreen.addTrack(track);
           }
           track.onunmute = () => {
+            logNetEvent('TRACK', `Track ${track.kind} (tela) de @${peerUsername} ativada (onunmute)`);
             if (watchingStreamId === peerUsername) {
               attachStreamToStage(targetScreen, peerUsername);
             }
           };
           track.onended = () => {
+            logNetEvent('TRACK', `Track ${track.kind} (tela) de @${peerUsername} finalizada`);
             targetScreen.removeTrack(track);
           };
           if (watchingStreamId === peerUsername) {
@@ -1657,9 +2116,18 @@
       };
 
       pc.oniceconnectionstatechange = () => {
+        logNetEvent('ICE', `@${peerUsername} -> iceConnectionState=${pc.iceConnectionState}`);
         if (pc.iceConnectionState === 'failed') {
           try { pc.restartIce(); } catch (e) {}
         }
+      };
+
+      pc.onconnectionstatechange = () => {
+        logNetEvent('CONN', `@${peerUsername} -> connectionState=${pc.connectionState}`);
+      };
+
+      pc.onsignalingstatechange = () => {
+        logNetEvent('SIG', `@${peerUsername} -> signalingState=${pc.signalingState}`);
       };
 
       return entry;
@@ -1676,6 +2144,7 @@
       if (peerUsername === me) return;
 
       if (sig.type === 'request-stream') {
+        logNetEvent('SIG', `@${peerUsername} pediu reconexão da transmissão de tela`);
         if (isSharingScreen && localScreenStream) {
           destroyPeerEntry(peerUsername);
           ensurePeerEntry(peerUsername);
@@ -1695,9 +2164,13 @@
 
           const offerCollision = description.type === 'offer' && (entry.makingOffer || pc.signalingState !== 'stable');
           entry.ignoreOffer = !polite && offerCollision;
-          if (entry.ignoreOffer) return;
+          if (entry.ignoreOffer) {
+            logNetEvent('SIG', `Colisão de offer com @${peerUsername} ignorada (impolite)`);
+            return;
+          }
 
           await pc.setRemoteDescription(description);
+          logNetEvent('SIG', `Aplicado ${description.type} remoto de @${peerUsername}`);
           if (description.type === 'offer') {
             await pc.setLocalDescription();
             await addDoc(colPath('webrtcSignals'), {
@@ -1712,10 +2185,14 @@
           try {
             await pc.addIceCandidate(new RTCIceCandidate(JSON.parse(sig.candidate)));
           } catch (err) {
-            if (!entry.ignoreOffer) console.warn('ICE candidate error:', err);
+            if (!entry.ignoreOffer) {
+              logNetEvent('ICE-ERR', `addIceCandidate @${peerUsername}: ${err.message}`);
+              console.warn('ICE candidate error:', err);
+            }
           }
         }
       } catch (err) {
+        logNetEvent('ERROR', `Erro ao processar sinal de @${peerUsername}: ${err.message}`);
         console.warn('Sinal WebRTC:', err);
       }
     }
@@ -1753,7 +2230,8 @@
       audioEl.srcObject = stream;
       audioEl.muted = isDeafened;
       audioEl.volume = 1.0;
-      audioEl.play().catch(() => {
+      audioEl.play().catch((err) => {
+        logNetEvent('AUDIO', `Autoplay bloqueado para @${peerUsername}: ${err.message}`);
         showToast('Clique na tela para liberar o áudio da chamada.');
       });
     }
@@ -1784,50 +2262,57 @@
 
       const me = normUser(currentUser.username);
       const wasConnected = connectedVoiceChannelId === channelId;
+      isJoiningVoice = true;
       connectedVoiceChannelId = channelId;
       voiceViewMode = 'voice';
       watchingStreamId = null;
+      logNetEvent('VOICE', `Entrando no canal ${ch.name} (${channelId})`);
 
-      await acquireMicrophone();
-      document.querySelectorAll('#remote-audio-pool audio').forEach(a => a.play().catch(() => {}));
+      try {
+        await acquireMicrophone();
+        document.querySelectorAll('#remote-audio-pool audio').forEach(a => a.play().catch(() => {}));
 
-      const now = Date.now();
-      const myState = {
-        username: me,
-        name: currentUser.name,
-        emoji: currentUser.emoji,
-        color: currentUser.color,
-        serverId: activeServerId,
-        channelId: channelId,
-        isMuted,
-        isDeafened,
-        isStreaming: isSharingScreen,
-        joinedAt: now,
-        lastPing: now
-      };
-      rawVoiceStates[me] = myState;
-      rebuildActiveVoiceStates();
+        const now = Date.now();
+        const myState = {
+          username: me,
+          name: currentUser.name,
+          emoji: currentUser.emoji,
+          color: currentUser.color,
+          serverId: activeServerId,
+          channelId: channelId,
+          isMuted,
+          isDeafened,
+          isStreaming: isSharingScreen,
+          joinedAt: now,
+          lastPing: now
+        };
+        rawVoiceStates[me] = myState;
+        rebuildActiveVoiceStates();
 
-      if (isCloudReady) {
-        await setDoc(docPath('voiceStates', me), myState);
+        if (isCloudReady) {
+          await setDoc(docPath('voiceStates', me), myState);
+        }
+
+        document.getElementById('voice-connected-panel').classList.remove('hidden');
+        document.getElementById('voice-channel-label').textContent = `${ch.name} / ${srv.name}`;
+
+        if (!wasConnected) {
+          playTone(520, 0.08, 'sine', 0);
+          playTone(680, 0.11, 'sine', 0.08);
+          showToast(`Conectado por voz em ${ch.name}`);
+        }
+
+        syncWebRTCPeers();
+        window.closeMobileDrawers();
+        renderChannels();
+        renderVoiceStage();
+      } finally {
+        isJoiningVoice = false;
       }
-
-      document.getElementById('voice-connected-panel').classList.remove('hidden');
-      document.getElementById('voice-channel-label').textContent = `${ch.name} / ${srv.name}`;
-
-      if (!wasConnected) {
-        playTone(520, 0.08, 'sine', 0);
-        playTone(680, 0.11, 'sine', 0.08);
-        showToast(`Conectado por voz em ${ch.name}`);
-      }
-
-      syncWebRTCPeers();
-      window.closeMobileDrawers();
-      renderChannels();
-      renderVoiceStage();
     };
 
     window.disconnectVoice = async () => {
+      logNetEvent('VOICE', `Saindo do canal de voz (${connectedVoiceChannelId || 'nenhum'})`);
       if (isSharingScreen) await stopScreenShare(true);
       closeAllWebRTC();
       if (currentUser) {
@@ -1868,6 +2353,7 @@
       const streamerUsername = normUser(rawStreamerUsername);
       const state = voiceStatesMap[streamerUsername];
       if (!state || !state.isStreaming) return;
+      logNetEvent('SCREEN', `Clicou para assistir tela de @${streamerUsername}`);
       if (connectedVoiceChannelId !== state.channelId) {
         await window.joinVoiceChannel(state.channelId);
       }
@@ -1891,6 +2377,7 @@
       const me = normUser(currentUser.username);
       if (watchingStreamId === me) return;
 
+      logNetEvent('SCREEN', `Solicitando request-stream para @${watchingStreamId}`);
       destroyPeerEntry(watchingStreamId);
       document.getElementById('stage-waiting-overlay').classList.remove('hidden');
 
@@ -1918,9 +2405,12 @@
       if (!isSelf) {
         videoEl.volume = (document.getElementById('stream-volume')?.value || 80) / 100;
       }
-      videoEl.play().catch(() => {});
+      videoEl.play().catch((err) => {
+        logNetEvent('VIDEO', `video.play() falhou para @${streamerUsername}: ${err.message}`);
+      });
 
       const hasLiveVideo = stream && stream.getVideoTracks().some(t => t.readyState === 'live');
+      logNetEvent('VIDEO', `Anexado stream de @${streamerUsername} ao palco (hasLiveVideo=${hasLiveVideo})`);
       if (hasLiveVideo) {
         waitingEl.classList.add('hidden');
       } else {
@@ -1963,6 +2453,7 @@
           selfBrowserSurface: 'exclude'
         });
       } catch (err) {
+        logNetEvent('SCREEN', `Compartilhamento cancelado/erro: ${err.message}`);
         showToast('Compartilhamento de tela cancelado.');
         return;
       }
@@ -1971,6 +2462,7 @@
       isSharingScreen = true;
       watchingStreamId = me;
       voiceViewMode = 'voice';
+      logNetEvent('SCREEN', `Iniciando transmissão de tela (${localScreenStream.getVideoTracks().length} vídeo, ${localScreenStream.getAudioTracks().length} áudio)`);
 
       const videoTrack = localScreenStream.getVideoTracks()[0];
       const audioTrack = localScreenStream.getAudioTracks()[0] || null;
@@ -2001,6 +2493,7 @@
     }
 
     async function stopScreenShare(silent = false) {
+      logNetEvent('SCREEN', 'Encerrando transmissão de tela local');
       Object.values(peerConnections).forEach(entry => {
         if (entry.screenVideoSender) {
           try { entry.pc.removeTrack(entry.screenVideoSender); } catch (e) {}
@@ -2632,13 +3125,19 @@
     // =========================================================================
     // MODAIS (CONVITE, REDE/SEGURANÇA/ADMIN/CONTAS, PERFIL, CRIAR SERVIDOR/CANAL)
     // =========================================================================
-    function openModal(html) {
-      document.getElementById('modal-box').innerHTML = html;
+    function openModal(html, widthClass = 'max-w-md') {
+      const box = document.getElementById('modal-box');
+      box.className = `bg-[#313338] rounded-xl shadow-2xl w-full ${widthClass} overflow-hidden border border-[#1e1f22]`;
+      box.innerHTML = html;
       document.getElementById('modal-overlay').classList.remove('hidden');
     }
 
     window.closeModal = () => {
       window.stopDiagnosticsMic();
+      if (peerReportRefreshTimer) {
+        clearInterval(peerReportRefreshTimer);
+        peerReportRefreshTimer = null;
+      }
       document.getElementById('modal-overlay').classList.add('hidden');
     };
     window.closeModalOnBackdrop = (e) => { if (e.target.id === 'modal-overlay') window.closeModal(); };
