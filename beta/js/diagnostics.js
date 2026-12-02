@@ -7,7 +7,7 @@ import { normUser, logNetEvent, copyTextSafe, formatBytesCompact, showToast, esc
 import { docPath, getDoc } from './firebase.js';
 import { getPeerVolume } from './audio.js';
 import { destroyPeerEntry, ensurePeerEntry } from './webrtc.js';
-import { openModal } from './ui.js';
+import { openModal } from './modals.js';
 
 export async function runIceProbe() {
   const result = {
