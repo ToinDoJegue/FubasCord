@@ -1,0 +1,127 @@
+// =========================================================================
+// PONTO DE ENTRADA DO FUBASCORD (MÓDULOS ES NATIVOS)
+// =========================================================================
+import { state } from './state.js';
+import { initBackend } from './firebase.js';
+import { checkHostsHealth } from './network.js';
+import { showToast } from './utils.js';
+import { renderMessages } from './ui.js';
+import {
+  updateAudioPrefToggle, updateAudioPrefSlider, updateAudioPrefDevice, resetAudioPrefsDefault,
+  stopAudioSettingsPreview, toggleMicLoopbackTest, startAudioSettingsMeter,
+  setPeerVolume, togglePeerLocalMute
+} from './audio.js';
+import {
+  reconnectSinglePeer, reconnectAllPeers, triggerIceProbeInModal, refreshPeerReportView,
+  copyDiagnosticReport, downloadDiagnosticReport, openPeerReportModal,
+  stopDiagnosticsMic, playDiagTestBeep, runFullDiagnostics, openDiagnosticsModal
+} from './diagnostics.js';
+import {
+  adminKickFromVoice, adminTogglePromoteUser, adminDeleteUserProfile, confirmAdminDeleteUser,
+  toggleRegistrationsLock, handleSaveInviteCode, handleSaveNetworkConfig, switchToHost
+} from './admin.js';
+import {
+  selectRegEmoji, selectRegColor, switchAuthTab, handleRegister, handleLogin,
+  continueSavedSession, clearSavedSession, logoutUser, setAutoLoginPreference, switchAccountKeepSaved
+} from './auth.js';
+import {
+  joinVoiceChannel, disconnectVoice, focusCurrentVoiceRoom, returnToTextChat,
+  watchMemberStream, retryWatchStream, jumpToActiveLive, toggleScreenShare,
+  stopWatchingOrSharing, updateStreamVolume, fullscreenStageVideo, toggleMute, toggleDeafen
+} from './webrtc.js';
+import {
+  selectServer, selectTextChannel, handleSendMessage, toggleReaction, deleteMessage,
+  startReply, cancelReply, handleImageSelected, clearPendingImage, toggleEmojiPicker, insertEmoji,
+  closeModal, closeModalOnBackdrop, openNetworkModal, openInviteModal, copyInviteLink, copyInviteCode,
+  openProfileModal, handleSaveProfile, openCreateServerModal, handleCreateServer,
+  openCreateChannelModal, handleCreateChannel, openImageLightbox,
+  openMobileLeft, closeMobileDrawers, toggleMembersDrawer
+} from './ui.js';
+
+Object.assign(window, {
+  checkHostsHealth,
+  showToast,
+  renderMessages,
+  updateAudioPrefToggle,
+  updateAudioPrefSlider,
+  updateAudioPrefDevice,
+  resetAudioPrefsDefault,
+  stopAudioSettingsPreview,
+  toggleMicLoopbackTest,
+  startAudioSettingsMeter,
+  setPeerVolume,
+  togglePeerLocalMute,
+  reconnectSinglePeer,
+  reconnectAllPeers,
+  triggerIceProbeInModal,
+  refreshPeerReportView,
+  copyDiagnosticReport,
+  downloadDiagnosticReport,
+  openPeerReportModal,
+  stopDiagnosticsMic,
+  playDiagTestBeep,
+  runFullDiagnostics,
+  openDiagnosticsModal,
+  adminKickFromVoice,
+  adminTogglePromoteUser,
+  adminDeleteUserProfile,
+  confirmAdminDeleteUser,
+  toggleRegistrationsLock,
+  handleSaveInviteCode,
+  handleSaveNetworkConfig,
+  switchToHost,
+  selectRegEmoji,
+  selectRegColor,
+  switchAuthTab,
+  handleRegister,
+  handleLogin,
+  continueSavedSession,
+  clearSavedSession,
+  logoutUser,
+  setAutoLoginPreference,
+  switchAccountKeepSaved,
+  joinVoiceChannel,
+  disconnectVoice,
+  focusCurrentVoiceRoom,
+  returnToTextChat,
+  watchMemberStream,
+  retryWatchStream,
+  jumpToActiveLive,
+  toggleScreenShare,
+  stopWatchingOrSharing,
+  updateStreamVolume,
+  fullscreenStageVideo,
+  toggleMute,
+  toggleDeafen,
+  selectServer,
+  selectTextChannel,
+  handleSendMessage,
+  toggleReaction,
+  deleteMessage,
+  startReply,
+  cancelReply,
+  handleImageSelected,
+  clearPendingImage,
+  toggleEmojiPicker,
+  insertEmoji,
+  closeModal,
+  closeModalOnBackdrop,
+  openNetworkModal,
+  openInviteModal,
+  copyInviteLink,
+  copyInviteCode,
+  openProfileModal,
+  handleSaveProfile,
+  openCreateServerModal,
+  handleCreateServer,
+  openCreateChannelModal,
+  handleCreateChannel,
+  openImageLightbox,
+  openMobileLeft,
+  closeMobileDrawers,
+  toggleMembersDrawer
+});
+
+window.__FUBASCORD_STATE__ = state;
+
+initBackend();
