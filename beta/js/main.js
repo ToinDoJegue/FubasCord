@@ -5,7 +5,6 @@ import { state } from './state.js';
 import { initBackend } from './firebase.js';
 import { checkHostsHealth } from './network.js';
 import { showToast } from './utils.js';
-import { renderMessages } from './ui.js';
 import {
   updateAudioPrefToggle, updateAudioPrefSlider, updateAudioPrefDevice, resetAudioPrefsDefault,
   stopAudioSettingsPreview, toggleMicLoopbackTest, startAudioSettingsMeter,
@@ -30,13 +29,15 @@ import {
   stopWatchingOrSharing, updateStreamVolume, fullscreenStageVideo, toggleMute, toggleDeafen
 } from './webrtc.js';
 import {
-  selectServer, selectTextChannel, handleSendMessage, toggleReaction, deleteMessage,
+  renderMessages, selectServer, selectTextChannel, handleSendMessage, toggleReaction, deleteMessage,
   startReply, cancelReply, handleImageSelected, clearPendingImage, toggleEmojiPicker, insertEmoji,
-  closeModal, closeModalOnBackdrop, openNetworkModal, openInviteModal, copyInviteLink, copyInviteCode,
-  openProfileModal, handleSaveProfile, openCreateServerModal, handleCreateServer,
-  openCreateChannelModal, handleCreateChannel, openImageLightbox,
   openMobileLeft, closeMobileDrawers, toggleMembersDrawer
 } from './ui.js';
+import {
+  closeModal, closeModalOnBackdrop, openNetworkModal, openInviteModal, copyInviteLink, copyInviteCode,
+  openProfileModal, handleSaveProfile, openCreateServerModal, handleCreateServer,
+  openCreateChannelModal, handleCreateChannel, openImageLightbox
+} from './modals.js';
 
 Object.assign(window, {
   checkHostsHealth,
