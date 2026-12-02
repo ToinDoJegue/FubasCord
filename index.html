@@ -40,6 +40,7 @@
     .msg-actions { opacity: 0; pointer-events: none; transition: opacity 0.12s ease; }
     .stage-wrapper:hover .stage-controls { opacity: 1; }
     .stage-controls { opacity: 0; transition: opacity 0.2s ease; }
+    .is-fullscreen .stage-controls { opacity: 1; }
   </style>
 </head>
 <body class="h-screen w-screen overflow-hidden">
@@ -374,7 +375,7 @@
         <div class="flex-1 p-3 sm:p-4 flex flex-col gap-3 overflow-y-auto min-h-0">
           <!-- Player da Transmissão Ao Vivo -->
           <div id="live-player-box" class="hidden stage-wrapper relative w-full flex-1 min-h-[240px] bg-black rounded-xl overflow-hidden border border-[#2b2d31] shadow-2xl flex items-center justify-center">
-            <video id="stage-video" autoplay playsinline class="w-full h-full object-contain bg-black"></video>
+            <video id="stage-video" autoplay playsinline ondblclick="fullscreenStageVideo()" class="w-full h-full object-contain bg-black"></video>
             <div id="stage-waiting-overlay" class="hidden absolute inset-0 bg-[#18191c]/90 flex flex-col items-center justify-center p-4 text-center">
               <div class="w-10 h-10 border-4 border-[#5865f2] border-t-transparent rounded-full animate-spin mb-3"></div>
               <p id="stage-waiting-text" class="text-sm font-semibold text-white">Conectando à transmissão de tela...</p>
@@ -399,7 +400,7 @@
                 </div>
               </div>
               <div class="flex items-center gap-2">
-                <button type="button" onclick="fullscreenStageVideo()" class="px-2.5 py-1 rounded bg-[#2b2d31] hover:bg-[#35373c] text-white text-xs font-semibold cursor-pointer">⛶ Tela Cheia</button>
+                <button id="stage-fullscreen-btn" type="button" onclick="fullscreenStageVideo()" title="Tela cheia (duplo clique no vídeo também alterna)" class="px-2.5 py-1 rounded bg-[#2b2d31] hover:bg-[#35373c] text-white text-xs font-semibold cursor-pointer">⛶ Tela Cheia</button>
                 <button id="stage-stop-watch-btn" type="button" onclick="stopWatchingOrSharing()" class="px-2.5 py-1 rounded bg-[#f23f43] hover:bg-[#da373c] text-white text-xs font-semibold cursor-pointer">Parar de assistir</button>
               </div>
             </div>
@@ -3299,10 +3300,43 @@
       videoEl.muted = Number(val) === 0 || isDeafened;
     };
 
+    function getFullscreenElement() {
+      return document.fullscreenElement || document.webkitFullscreenElement || null;
+    }
+
+    function exitStageFullscreen() {
+      if (!getFullscreenElement()) return;
+      const exit = document.exitFullscreen || document.webkitExitFullscreen;
+      if (exit) Promise.resolve(exit.call(document)).catch(() => {});
+    }
+
+    function updateFullscreenButton() {
+      const btn = document.getElementById('stage-fullscreen-btn');
+      if (!btn) return;
+      const isFs = Boolean(getFullscreenElement());
+      btn.textContent = isFs ? '🗗 Sair da Tela Cheia' : '⛶ Tela Cheia';
+      // Em tela cheia os controles ficam sempre visíveis para não depender do hover
+      document.getElementById('live-player-box')?.classList.toggle('is-fullscreen', isFs);
+    }
+
     window.fullscreenStageVideo = () => {
+      if (getFullscreenElement()) {
+        exitStageFullscreen();
+        return;
+      }
       const box = document.getElementById('live-player-box');
-      if (box.requestFullscreen) box.requestFullscreen();
+      const video = document.getElementById('stage-video');
+      const request = box.requestFullscreen || box.webkitRequestFullscreen;
+      if (request) {
+        Promise.resolve(request.call(box)).catch(() => {});
+      } else if (video?.webkitEnterFullscreen) {
+        // iPhone: só o elemento <video> pode entrar em tela cheia (sai pelo botão nativo)
+        video.webkitEnterFullscreen();
+      }
     };
+
+    document.addEventListener('fullscreenchange', updateFullscreenButton);
+    document.addEventListener('webkitfullscreenchange', updateFullscreenButton);
 
     window.toggleMute = async () => {
       isMuted = !isMuted;
@@ -3682,6 +3716,7 @@
       const stageView = document.getElementById('voice-stage-view');
 
       if (!connectedVoiceChannelId || voiceViewMode !== 'voice') {
+        exitStageFullscreen();
         textView.classList.remove('hidden');
         stageView.classList.add('hidden');
         return;
@@ -3723,6 +3758,8 @@
           }
         }
       } else {
+        // Live encerrada ou parou de assistir: sai da tela cheia sozinho
+        exitStageFullscreen();
         playerBox.classList.add('hidden');
       }
 
