@@ -450,7 +450,7 @@
   <script type="module">
     import { initializeApp } from 'https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js';
     import { getAuth, signInAnonymously, signInWithCustomToken, onAuthStateChanged } from 'https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js';
-    import { getFirestore, collection, doc, setDoc, getDoc, updateDoc, deleteDoc, onSnapshot, addDoc } from 'https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js';
+    import { getFirestore, collection, doc, setDoc, getDoc, updateDoc, deleteDoc, onSnapshot, addDoc, arrayUnion, arrayRemove, FieldPath } from 'https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js';
 
     // =========================================================================
     // CONFIGURAÇÃO DO FIREBASE (FubasCord)
@@ -500,7 +500,14 @@
     let membersDrawerOpen = true;
 
     let connectedVoiceChannelId = null;
+    let connectedVoiceServerId = null;
     let isJoiningVoice = false;
+    let usersLoaded = false;
+    let realtimeStarted = false;
+    let hostHealthTimer = null;
+    // Momento LOCAL em que cada voiceState deu sinal de vida (evita depender do relógio dos outros PCs)
+    let voiceStateSeenAt = {};
+    const VOICE_STATE_STALE_MS = 90000;
     let voiceViewMode = 'text';
     let watchingStreamId = null;
     let isSharingScreen = false;
@@ -1063,11 +1070,16 @@
       }
     }
 
-    // Sem exclusão automática de outros usuários por diferença de relógio do Windows
+    // Esconde quem parou de mandar heartbeat (ex: fechou o navegador de repente).
+    // Usa o horário LOCAL em que o lastPing mudou, então diferença de relógio entre PCs não afeta.
     function rebuildActiveVoiceStates() {
       const filtered = {};
+      const now = Date.now();
+      const me = currentUser ? normUser(currentUser.username) : '';
       Object.entries(rawVoiceStates).forEach(([key, state]) => {
         if (!state || !state.channelId) return;
+        const seenAt = voiceStateSeenAt[key]?.at ?? now;
+        if (key !== me && now - seenAt > VOICE_STATE_STALE_MS) return;
         filtered[key] = state;
       });
       voiceStatesMap = filtered;
@@ -1088,7 +1100,7 @@
             name: currentUser.name,
             emoji: currentUser.emoji,
             color: currentUser.color,
-            serverId: activeServerId,
+            serverId: connectedVoiceServerId || activeServerId,
             channelId: connectedVoiceChannelId,
             isMuted,
             isDeafened,
@@ -1267,7 +1279,8 @@
       networkMonitorTimer = setInterval(() => {
         adaptWebRTCQuality();
       }, 3000);
-      setInterval(() => {
+      if (hostHealthTimer) clearInterval(hostHealthTimer);
+      hostHealthTimer = setInterval(() => {
         checkHostsHealth(false);
       }, 20000);
     }
@@ -2160,6 +2173,9 @@
           isCloudReady = true;
           syncDot.className = 'w-2 h-2 rounded-full bg-[#23a55a]';
           syncText.textContent = 'Conectado ao servidor em tempo real';
+          // onAuthStateChanged pode disparar mais de uma vez: inicializa só uma vez
+          if (realtimeStarted) return;
+          realtimeStarted = true;
           await ensureDefaultServer();
           await ensureSecuritySettings();
           startRealtimeListeners();
@@ -2252,6 +2268,7 @@
 
         const prevJson = JSON.stringify(usersMap);
         usersMap = nextUsers;
+        usersLoaded = true;
         applyRegistrationLockUI();
         rebuildActiveVoiceStates();
 
@@ -2296,10 +2313,18 @@
 
       onSnapshot(colPath('voiceStates'), (snap) => {
         rawVoiceStates = {};
+        const seenNow = Date.now();
         snap.forEach(d => {
           const v = d.data();
           const key = normUser(v.username || d.id);
           rawVoiceStates[key] = { ...v, username: key };
+          const pingMark = `${v.lastPing || ''}|${v.channelId || ''}|${v.isMuted}|${v.isStreaming}`;
+          if (!voiceStateSeenAt[key] || voiceStateSeenAt[key].mark !== pingMark) {
+            voiceStateSeenAt[key] = { mark: pingMark, at: seenNow };
+          }
+        });
+        Object.keys(voiceStateSeenAt).forEach(k => {
+          if (!rawVoiceStates[k]) delete voiceStateSeenAt[k];
         });
 
         const prevVoiceJson = JSON.stringify(voiceStatesMap);
@@ -2321,6 +2346,7 @@
             if (isSharingScreen) stopScreenShare(true);
             closeAllWebRTC();
             connectedVoiceChannelId = null;
+            connectedVoiceServerId = null;
             watchingStreamId = null;
             voiceViewMode = 'text';
             document.getElementById('voice-connected-panel').classList.add('hidden');
@@ -2409,6 +2435,13 @@
       e.preventDefault();
       const errEl = document.getElementById('reg-error');
       errEl.classList.add('hidden');
+
+      // Evita virar Admin "por engano" ou validar o convite padrão antes do servidor carregar
+      if (firebaseConfig && (!isCloudReady || !usersLoaded)) {
+        errEl.textContent = 'Ainda conectando ao servidor... aguarde alguns segundos e tente de novo.';
+        errEl.classList.remove('hidden');
+        return;
+      }
 
       const hasAnyAdmin = Object.values(usersMap).some(u => u && u.isAdmin === true);
       if (hasAnyAdmin && securityConfig.registrationsOpen === false) {
@@ -2751,6 +2784,8 @@
             type: 'candidate',
             candidate: JSON.stringify(candidate),
             timestamp: Date.now()
+          }).catch(err => {
+            logNetEvent('ERROR', `Falha ao enviar candidato ICE para @${peerUsername}: ${err.message}`);
           });
         }
       };
@@ -2968,6 +3003,7 @@
       const wasConnected = connectedVoiceChannelId === channelId;
       isJoiningVoice = true;
       connectedVoiceChannelId = channelId;
+      connectedVoiceServerId = activeServerId;
       voiceViewMode = 'voice';
       watchingStreamId = null;
       ensureVadAudioCtx();
@@ -3028,6 +3064,7 @@
         }
       }
       connectedVoiceChannelId = null;
+      connectedVoiceServerId = null;
       watchingStreamId = null;
       voiceViewMode = 'text';
 
@@ -3058,6 +3095,7 @@
       if (!state || !state.isStreaming) return;
       logNetEvent('SCREEN', `Clicou para assistir tela de @${streamerUsername}`);
       if (connectedVoiceChannelId !== state.channelId) {
+        if (state.serverId && serversMap[state.serverId]) activeServerId = state.serverId;
         await window.joinVoiceChannel(state.channelId);
       }
       watchingStreamId = streamerUsername;
@@ -3268,7 +3306,8 @@
 
     window.toggleMute = async () => {
       isMuted = !isMuted;
-      if (!isMuted && !localMicStream) {
+      // Só abre o microfone se estiver numa sala de voz
+      if (!isMuted && !localMicStream && connectedVoiceChannelId) {
         await acquireMicrophone();
       }
       if (rawMicStream) {
@@ -3651,7 +3690,7 @@
       textView.classList.add('hidden');
       stageView.classList.remove('hidden');
 
-      const srv = serversMap[activeServerId];
+      const srv = serversMap[connectedVoiceServerId || activeServerId];
       const ch = srv?.channels?.find(c => c.id === connectedVoiceChannelId);
       document.getElementById('voice-stage-title').textContent = ch ? ch.name : 'Sala de Voz';
 
@@ -3820,12 +3859,18 @@
       const reactions = { ...(msg.reactions || {}) };
       const list = [...(reactions[emoji] || [])];
       const idx = list.indexOf(me);
-      if (idx >= 0) list.splice(idx, 1);
+      const removing = idx >= 0;
+      if (removing) list.splice(idx, 1);
       else list.push(me);
       reactions[emoji] = list;
 
       if (isCloudReady) {
-        await updateDoc(docPath('messages', msgId), { reactions });
+        // Atualização atômica: duas pessoas reagindo ao mesmo tempo não se sobrescrevem
+        await updateDoc(
+          docPath('messages', msgId),
+          new FieldPath('reactions', emoji),
+          removing ? arrayRemove(me) : arrayUnion(me)
+        ).catch(err => console.warn('Erro ao reagir:', err));
       } else {
         msg.reactions = reactions;
         renderMessages();
@@ -4459,11 +4504,11 @@
         type,
         topic: type === 'text' ? `Conversas em #${name}` : ''
       };
-      const updatedChannels = [...(srv.channels || []), newCh];
       if (isCloudReady) {
-        await updateDoc(docPath('servers', srv.id), { channels: updatedChannels });
+        // arrayUnion evita que dois canais criados ao mesmo tempo apaguem um ao outro
+        await updateDoc(docPath('servers', srv.id), { channels: arrayUnion(newCh) });
       } else {
-        srv.channels = updatedChannels;
+        srv.channels = [...(srv.channels || []), newCh];
         renderChannels();
       }
       window.closeModal();
@@ -4503,6 +4548,9 @@
     };
 
     window.checkHostsHealth = checkHostsHealth;
+    // Usadas em atributos onclick/oninput (o script é type="module", então precisam estar no window)
+    window.renderMessages = renderMessages;
+    window.showToast = showToast;
 
     initBackend();
   </script>
