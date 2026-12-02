@@ -6,7 +6,8 @@ import { normUser, isCurrentUserAdmin, showToast, escapeHtml, applyRegistrationL
 import { docPath, setDoc, updateDoc, deleteDoc, rebuildActiveVoiceStates } from './firebase.js';
 import { destroyPeerEntry } from './webrtc.js';
 import { checkHostsHealth } from './network.js';
-import { renderChannels, renderMembers, renderVoiceStage, updateLiveJumpBanner, openModal, openNetworkModal } from './ui.js';
+import { renderChannels, renderMembers, renderVoiceStage, updateLiveJumpBanner } from './ui.js';
+import { openModal, openNetworkModal } from './modals.js';
 
 export const adminKickFromVoice = async (rawTargetUsername, e) => {
   if (e) e.stopPropagation();
