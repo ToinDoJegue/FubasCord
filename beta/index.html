@@ -64,7 +64,6 @@
 
       <!-- Formulário de Login -->
       <form id="form-login" onsubmit="handleLogin(event)" class="p-6 pt-4 space-y-3.5">
-        <!-- Sessão salva (1 clique, sem login automático forçado) -->
         <div id="saved-session-card" class="hidden bg-[#232428] border border-[#5865f2]/40 rounded-lg p-3 flex items-center justify-between gap-2">
           <div class="flex items-center gap-2.5 min-w-0">
             <div id="saved-session-avatar" class="w-9 h-9 rounded-full flex items-center justify-center text-base text-white bg-[#5865f2] shrink-0">😎</div>
@@ -358,9 +357,19 @@
               </span>
               <span id="stage-streamer-badge" class="bg-black/75 backdrop-blur-sm text-white text-xs font-semibold px-2.5 py-1 rounded">Tela</span>
             </div>
-            <div class="stage-controls absolute bottom-3 inset-x-3 flex items-center justify-between bg-black/80 backdrop-blur-md px-3.5 py-2 rounded-lg border border-white/10">
-              <div class="flex items-center gap-3">
-                <span id="stage-quality-label" class="text-xs text-[#b5bac1] font-medium">P2P · HD</span>
+            <div class="stage-controls absolute bottom-3 inset-x-3 flex items-center justify-between gap-2 flex-wrap bg-black/80 backdrop-blur-md px-3.5 py-2 rounded-lg border border-white/10">
+              <div class="flex items-center gap-2 flex-wrap">
+                <span id="stage-quality-label" class="text-xs text-[#b5bac1] font-medium">Auto</span>
+                <select id="stage-res-select" onchange="setVideoQualityRes(this.value)" title="Resolução do Vídeo" class="bg-[#2b2d31] text-white text-[11px] font-semibold rounded px-1.5 py-1 border border-[#3f4147] outline-none cursor-pointer">
+                  <option value="auto">Res: Auto</option>
+                  <option value="720">720p</option>
+                  <option value="1080">1080p</option>
+                </select>
+                <select id="stage-fps-select" onchange="setVideoQualityFps(this.value)" title="Taxa de Quadros (FPS)" class="bg-[#2b2d31] text-white text-[11px] font-semibold rounded px-1.5 py-1 border border-[#3f4147] outline-none cursor-pointer">
+                  <option value="auto">FPS: Auto</option>
+                  <option value="30">30 fps</option>
+                  <option value="60">60 fps</option>
+                </select>
                 <div id="watch-volume-wrap" class="flex items-center gap-1.5">
                   <span class="text-xs">🔊</span>
                   <input id="stream-volume" type="range" min="0" max="100" value="80" oninput="updateStreamVolume(this.value)" class="w-20 accent-[#5865f2] cursor-pointer" />
