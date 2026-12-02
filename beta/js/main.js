@@ -26,7 +26,8 @@ import {
 import {
   joinVoiceChannel, disconnectVoice, focusCurrentVoiceRoom, returnToTextChat,
   watchMemberStream, retryWatchStream, jumpToActiveLive, toggleScreenShare,
-  stopWatchingOrSharing, updateStreamVolume, fullscreenStageVideo, toggleMute, toggleDeafen
+  stopWatchingOrSharing, updateStreamVolume, fullscreenStageVideo, toggleMute, toggleDeafen,
+  setVideoQualityRes, setVideoQualityFps
 } from './webrtc.js';
 import {
   renderMessages, selectServer, selectTextChannel, handleSendMessage, toggleReaction, deleteMessage,
@@ -94,6 +95,8 @@ Object.assign(window, {
   fullscreenStageVideo,
   toggleMute,
   toggleDeafen,
+  setVideoQualityRes,
+  setVideoQualityFps,
   selectServer,
   selectTextChannel,
   handleSendMessage,
