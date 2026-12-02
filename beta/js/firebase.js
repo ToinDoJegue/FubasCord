@@ -1,0 +1,307 @@
+// =========================================================================
+// CONEXÃO COM FIREBASE (AUTH + FIRESTORE) E LISTENERS EM TEMPO REAL
+// =========================================================================
+import { initializeApp } from 'https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js';
+import { getAuth, signInAnonymously, signInWithCustomToken, onAuthStateChanged } from 'https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js';
+import {
+  getFirestore, collection, doc, setDoc, getDoc, updateDoc, deleteDoc, onSnapshot, addDoc
+} from 'https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js';
+
+import { APP_ID, firebaseConfig, DEFAULT_INVITE_CODE } from './config.js';
+import { state } from './state.js';
+import { normUser, showToast, applyRegistrationLockUI } from './utils.js';
+import { renderAuthPickers, restoreSavedSession } from './auth.js';
+import { startNetworkMonitor, checkHostsHealth } from './network.js';
+import { syncWebRTCPeers, handleIncomingSignal, stopScreenShare, closeAllWebRTC } from './webrtc.js';
+import { renderMeBar, renderServers, renderChannels, renderMessages, renderMembers, renderVoiceStage, updateLiveJumpBanner } from './ui.js';
+
+export { setDoc, getDoc, updateDoc, deleteDoc, addDoc };
+
+export const colPath = (colName) => collection(state.db, 'artifacts', APP_ID, 'public', 'data', colName);
+export const docPath = (colName, id) => doc(state.db, 'artifacts', APP_ID, 'public', 'data', colName, id);
+
+// Sem exclusão automática de outros usuários por diferença de relógio do Windows
+export function rebuildActiveVoiceStates() {
+  const filtered = {};
+  Object.entries(state.rawVoiceStates).forEach(([key, vState]) => {
+    if (!vState || !vState.channelId) return;
+    filtered[key] = vState;
+  });
+  state.voiceStatesMap = filtered;
+}
+
+export function startPresenceHeartbeat() {
+  if (state.presenceHeartbeatTimer) clearInterval(state.presenceHeartbeatTimer);
+  state.presenceHeartbeatTimer = setInterval(async () => {
+    if (!state.currentUser || !state.isCloudReady) return;
+    const me = normUser(state.currentUser.username);
+    const now = Date.now();
+
+    updateDoc(docPath('users', me), { status: state.currentUser.status || 'online', lastSeen: now }).catch(() => {});
+
+    if (state.connectedVoiceChannelId && !state.isJoiningVoice) {
+      setDoc(docPath('voiceStates', me), {
+        username: me,
+        name: state.currentUser.name,
+        emoji: state.currentUser.emoji,
+        color: state.currentUser.color,
+        serverId: state.activeServerId,
+        channelId: state.connectedVoiceChannelId,
+        isMuted: state.isMuted,
+        isDeafened: state.isDeafened,
+        isStreaming: state.isSharingScreen,
+        lastPing: now
+      }, { merge: true }).catch(() => {});
+    }
+
+    const prevVoiceJson = JSON.stringify(state.voiceStatesMap);
+    rebuildActiveVoiceStates();
+    if (state.connectedVoiceChannelId) syncWebRTCPeers();
+    if (JSON.stringify(state.voiceStatesMap) !== prevVoiceJson) {
+      renderChannels();
+      renderMembers();
+      renderVoiceStage();
+      updateLiveJumpBanner();
+    }
+  }, 8000);
+}
+
+export async function initBackend() {
+  renderAuthPickers();
+  const syncDot = document.getElementById('sync-dot');
+  const syncText = document.getElementById('sync-text');
+
+  if (!firebaseConfig) {
+    syncDot.className = 'w-2 h-2 rounded-full bg-[#f23f43]';
+    syncText.textContent = 'Modo Local (configure GITHUB_CONFIG para online)';
+    seedLocalFallback();
+    restoreSavedSession();
+    return;
+  }
+
+  try {
+    const app = initializeApp(firebaseConfig);
+    state.auth = getAuth(app);
+    state.db = getFirestore(app);
+
+    if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+      await signInWithCustomToken(state.auth, __initial_auth_token);
+    } else {
+      await signInAnonymously(state.auth);
+    }
+
+    onAuthStateChanged(state.auth, async (user) => {
+      if (!user) return;
+      state.isCloudReady = true;
+      syncDot.className = 'w-2 h-2 rounded-full bg-[#23a55a]';
+      syncText.textContent = 'Conectado ao servidor em tempo real';
+      await ensureDefaultServer();
+      await ensureSecuritySettings();
+      startRealtimeListeners();
+      startNetworkMonitor();
+      startPresenceHeartbeat();
+      restoreSavedSession();
+    });
+  } catch (err) {
+    console.error(err);
+    syncDot.className = 'w-2 h-2 rounded-full bg-[#f23f43]';
+    syncText.textContent = 'Erro ao conectar no servidor';
+  }
+}
+
+export async function ensureDefaultServer() {
+  const srvRef = docPath('servers', 'srv-geral');
+  const snap = await getDoc(srvRef);
+  if (!snap.exists()) {
+    await setDoc(srvRef, {
+      id: 'srv-geral',
+      name: 'Q.G. da Galera',
+      icon: '🎮',
+      channels: [
+        { id: 'ch-geral', name: 'geral', type: 'text', topic: 'Bate-papo principal da galera' },
+        { id: 'ch-clips', name: 'clipes-e-prints', type: 'text', topic: 'Mande imagens, memes e prints' },
+        { id: 'vc-sala1', name: 'Sala Principal', type: 'voice' },
+        { id: 'vc-chill', name: 'AFK / De Boa', type: 'voice' }
+      ]
+    });
+    await addDoc(colPath('messages'), {
+      channelId: 'ch-geral',
+      authorId: 'system',
+      authorName: 'FubasCord Bot',
+      authorEmoji: '🤖',
+      authorColor: '#5865f2',
+      text: 'Bem-vindos ao **FubasCord**! Clique em **🩺 Checklist** no topo se quiser testar seu microfone e conexão antes de entrar na **Sala Principal**.',
+      timestamp: Date.now()
+    });
+  }
+}
+
+export async function ensureSecuritySettings() {
+  const secRef = docPath('settings', 'security');
+  const snap = await getDoc(secRef);
+  if (!snap.exists()) {
+    await setDoc(secRef, {
+      registrationsOpen: true,
+      inviteCode: DEFAULT_INVITE_CODE,
+      updatedBy: 'system'
+    });
+  } else {
+    const d = snap.data();
+    state.securityConfig = {
+      registrationsOpen: d.registrationsOpen !== false,
+      inviteCode: (d.inviteCode || DEFAULT_INVITE_CODE).toUpperCase(),
+      updatedBy: d.updatedBy || ''
+    };
+  }
+  applyRegistrationLockUI();
+}
+
+export function startRealtimeListeners() {
+  onSnapshot(docPath('settings', 'security'), (snap) => {
+    if (snap.exists()) {
+      const d = snap.data();
+      state.securityConfig = {
+        registrationsOpen: d.registrationsOpen !== false,
+        inviteCode: (d.inviteCode || DEFAULT_INVITE_CODE).toUpperCase(),
+        updatedBy: d.updatedBy || ''
+      };
+      applyRegistrationLockUI();
+    }
+  });
+
+  onSnapshot(docPath('settings', 'network'), (snap) => {
+    if (snap.exists()) {
+      const data = snap.data();
+      state.netConfig = { ...state.netConfig, ...data };
+      checkHostsHealth(false);
+    }
+  });
+
+  onSnapshot(colPath('users'), (snap) => {
+    const nextUsers = {};
+    snap.forEach(d => {
+      const u = d.data();
+      const key = normUser(u.username || d.id);
+      nextUsers[key] = { ...u, username: key };
+    });
+
+    const prevJson = JSON.stringify(state.usersMap);
+    state.usersMap = nextUsers;
+    applyRegistrationLockUI();
+    rebuildActiveVoiceStates();
+
+    if (state.currentUser) {
+      const meKey = normUser(state.currentUser.username);
+      if (!state.usersMap[meKey] && Object.keys(state.usersMap).length > 0) {
+        showToast('Sua conta foi removida pelo administrador.');
+        window.logoutUser();
+        return;
+      }
+      if (state.usersMap[meKey]) {
+        state.currentUser = state.usersMap[meKey];
+        renderMeBar();
+      }
+    }
+
+    if (JSON.stringify(state.usersMap) !== prevJson) {
+      renderMembers();
+      renderChannels();
+      renderMessages();
+    }
+  });
+
+  onSnapshot(colPath('servers'), (snap) => {
+    state.serversMap = {};
+    snap.forEach(d => { state.serversMap[d.id] = d.data(); });
+    if (!state.serversMap[state.activeServerId]) {
+      const first = Object.keys(state.serversMap)[0];
+      if (first) state.activeServerId = first;
+    }
+    renderServers();
+    renderChannels();
+  });
+
+  onSnapshot(colPath('messages'), (snap) => {
+    const list = [];
+    snap.forEach(d => list.push({ id: d.id, ...d.data() }));
+    list.sort((a, b) => (a.timestamp || 0) - (b.timestamp || 0));
+    state.messagesList = list;
+    renderMessages();
+  });
+
+  onSnapshot(colPath('voiceStates'), (snap) => {
+    state.rawVoiceStates = {};
+    snap.forEach(d => {
+      const v = d.data();
+      const key = normUser(v.username || d.id);
+      state.rawVoiceStates[key] = { ...v, username: key };
+    });
+
+    const prevVoiceJson = JSON.stringify(state.voiceStatesMap);
+    rebuildActiveVoiceStates();
+
+    if (state.connectedVoiceChannelId && state.currentUser && !state.isJoiningVoice) {
+      const me = normUser(state.currentUser.username);
+      if (!state.rawVoiceStates[me]) {
+        if (state.isSharingScreen) stopScreenShare(true);
+        closeAllWebRTC();
+        state.connectedVoiceChannelId = null;
+        state.watchingStreamId = null;
+        state.voiceViewMode = 'text';
+        document.getElementById('voice-connected-panel').classList.add('hidden');
+        showToast('⚠️ Você foi desconectado da sala de voz pelo Admin.');
+      }
+    }
+
+    if (state.watchingStreamId && (!state.voiceStatesMap[state.watchingStreamId] || !state.voiceStatesMap[state.watchingStreamId].isStreaming)) {
+      showToast('A transmissão de tela foi encerrada.');
+      state.watchingStreamId = null;
+      const videoEl = document.getElementById('stage-video');
+      if (videoEl) videoEl.srcObject = null;
+    }
+
+    if (state.connectedVoiceChannelId && state.currentUser) {
+      syncWebRTCPeers();
+    }
+
+    if (JSON.stringify(state.voiceStatesMap) !== prevVoiceJson) {
+      renderChannels();
+      renderMembers();
+      renderVoiceStage();
+      updateLiveJumpBanner();
+    }
+  });
+
+  onSnapshot(colPath('webrtcSignals'), (snap) => {
+    if (!state.currentUser) return;
+    const me = normUser(state.currentUser.username);
+    snap.docChanges().forEach(async (change) => {
+      if (change.type !== 'added') return;
+      const sig = change.doc.data();
+      if (normUser(sig.to) !== me) return;
+      await handleIncomingSignal(change.doc.id, sig);
+    });
+  });
+
+  const cleanupOnLeave = () => {
+    if (state.currentUser && state.isCloudReady) {
+      const me = normUser(state.currentUser.username);
+      updateDoc(docPath('users', me), { status: 'offline' }).catch(() => {});
+      deleteDoc(docPath('voiceStates', me)).catch(() => {});
+    }
+  };
+  window.addEventListener('pagehide', cleanupOnLeave);
+  window.addEventListener('beforeunload', cleanupOnLeave);
+}
+
+export function seedLocalFallback() {
+  state.serversMap['srv-geral'] = {
+    id: 'srv-geral',
+    name: 'Q.G. da Galera',
+    icon: '🎮',
+    channels: [
+      { id: 'ch-geral', name: 'geral', type: 'text', topic: 'Bate-papo principal da galera' },
+      { id: 'vc-sala1', name: 'Sala Principal', type: 'voice' }
+    ]
+  };
+}
