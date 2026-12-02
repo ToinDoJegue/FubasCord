@@ -39,7 +39,6 @@ export async function acquireMicrophone(forceReacquire = false) {
     state.localMicStream.getAudioTracks().forEach(t => { t.enabled = !state.isMuted; });
 
     if (state.currentUser) {
-      // Registra o stream bruto no VAD para medir a voz antes do corte do Noise Gate
       registerVadStream(normUser(state.currentUser.username), state.rawMicStream);
     }
     logNetEvent('MIC', `Microfone capturado: ${state.rawMicStream.getAudioTracks()[0]?.label || 'padrão'} (NS=${state.audioPrefs.noiseSuppression}, Clarity=${state.audioPrefs.voiceClarity})`);
@@ -203,6 +202,13 @@ export async function handleIncomingSignal(signalId, sig) {
       destroyPeerEntry(peerUsername);
       ensurePeerEntry(peerUsername);
     }
+    return;
+  }
+
+  if (sig.type === 'viewer-quality') {
+    state.peerRequestedQuality[peerUsername] = { res: sig.res || 'auto', fps: sig.fps || 'auto' };
+    logNetEvent('SCREEN', `@${peerUsername} escolheu qualidade: ${sig.res}p / ${sig.fps}fps`);
+    adaptWebRTCQuality();
     return;
   }
 
@@ -528,13 +534,17 @@ export async function startScreenShare() {
     await window.joinVoiceChannel(firstVoice.id);
   }
 
+  const capRes = state.streamQuality.res === '720' ? 720 : 1080;
+  const capWidth = capRes === 720 ? 1280 : 1920;
+  const capFps = state.streamQuality.fps === '30' ? 30 : 60;
+
   try {
     state.localScreenStream = await navigator.mediaDevices.getDisplayMedia({
       video: {
         cursor: 'always',
-        width: { ideal: 1280, max: 1280 },
-        height: { ideal: 720, max: 720 },
-        frameRate: { ideal: 30, max: 30 }
+        width: { ideal: capWidth, max: capWidth },
+        height: { ideal: capRes, max: capRes },
+        frameRate: { ideal: capFps, max: capFps }
       },
       audio: {
         echoCancellation: false,
@@ -555,7 +565,7 @@ export async function startScreenShare() {
   state.isSharingScreen = true;
   state.watchingStreamId = me;
   state.voiceViewMode = 'voice';
-  logNetEvent('SCREEN', `Iniciando transmissão de tela (${state.localScreenStream.getVideoTracks().length} vídeo, ${state.localScreenStream.getAudioTracks().length} áudio)`);
+  logNetEvent('SCREEN', `Iniciando transmissão de tela (${capRes}p ${capFps}fps)`);
 
   const videoTrack = state.localScreenStream.getVideoTracks()[0];
   const audioTrack = state.localScreenStream.getAudioTracks()[0] || null;
@@ -576,7 +586,12 @@ export async function startScreenShare() {
   setTimeout(() => adaptWebRTCQuality(), 500);
 
   if (state.isCloudReady) {
-    await updateDoc(docPath('voiceStates', me), { isStreaming: true, lastPing: Date.now() });
+    await updateDoc(docPath('voiceStates', me), {
+      isStreaming: true,
+      streamMaxRes: capRes,
+      streamMaxFps: capFps,
+      lastPing: Date.now()
+    });
   }
 
   attachStreamToStage(state.localScreenStream, me);
@@ -689,4 +704,53 @@ export const toggleDeafen = async () => {
   renderMeBar();
   renderVoiceStage();
   showToast(state.isDeafened ? 'Áudio desativado' : 'Áudio reativado');
+};
+
+export async function applyVideoQualityChange() {
+  const me = state.currentUser ? normUser(state.currentUser.username) : '';
+  const isSelfStream = state.isSharingScreen && state.watchingStreamId === me;
+
+  if (isSelfStream) {
+    const capRes = state.streamQuality.res === '720' ? 720 : 1080;
+    const capFps = state.streamQuality.fps === '30' ? 30 : 60;
+    if (state.isCloudReady && me) {
+      await updateDoc(docPath('voiceStates', me), {
+        streamMaxRes: capRes,
+        streamMaxFps: capFps,
+        lastPing: Date.now()
+      }).catch(() => {});
+    }
+    await adaptWebRTCQuality();
+    showToast(`🎥 Qualidade da transmissão: ${state.streamQuality.res === 'auto' ? 'Auto' : state.streamQuality.res + 'p'} · ${state.streamQuality.fps === 'auto' ? 'Auto FPS' : state.streamQuality.fps + 'fps'}`);
+  } else if (state.watchingStreamId && state.isCloudReady && me) {
+    await addDoc(colPath('webrtcSignals'), {
+      from: me,
+      to: state.watchingStreamId,
+      type: 'viewer-quality',
+      res: state.viewerQuality.res,
+      fps: state.viewerQuality.fps,
+      timestamp: Date.now()
+    }).catch(() => {});
+    showToast(`📺 Qualidade ajustada: ${state.viewerQuality.res === 'auto' ? 'Auto' : state.viewerQuality.res + 'p'} · ${state.viewerQuality.fps === 'auto' ? 'Auto FPS' : state.viewerQuality.fps + 'fps'}`);
+  }
+}
+
+export const setVideoQualityRes = async (val) => {
+  const me = state.currentUser ? normUser(state.currentUser.username) : '';
+  if (state.isSharingScreen && state.watchingStreamId === me) {
+    state.streamQuality.res = val;
+  } else {
+    state.viewerQuality.res = val;
+  }
+  await applyVideoQualityChange();
+};
+
+export const setVideoQualityFps = async (val) => {
+  const me = state.currentUser ? normUser(state.currentUser.username) : '';
+  if (state.isSharingScreen && state.watchingStreamId === me) {
+    state.streamQuality.fps = val;
+  } else {
+    state.viewerQuality.fps = val;
+  }
+  await applyVideoQualityChange();
 };
