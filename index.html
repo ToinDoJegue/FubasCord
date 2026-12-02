@@ -2063,6 +2063,27 @@
       } catch (e) {}
     }
 
+    // Sons de notificação da sala de voz: 'join' (sobe) e 'leave' (desce)
+    function playVoiceEventSound(kind) {
+      if (isDeafened) return;
+      if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
+      if (kind === 'join') {
+        playTone(523.25, 0.09, 'sine', 0);
+        playTone(783.99, 0.14, 'sine', 0.09);
+      } else {
+        playTone(659.25, 0.09, 'sine', 0);
+        playTone(392.0, 0.16, 'sine', 0.09);
+      }
+    }
+
+    function getRoomPeerKeys(channelId) {
+      if (!channelId || !currentUser) return new Set();
+      const me = normUser(currentUser.username);
+      return new Set(Object.values(voiceStatesMap)
+        .filter(v => v.channelId === channelId && normUser(v.username) !== me)
+        .map(v => normUser(v.username)));
+    }
+
     function showToast(text) {
       const el = document.getElementById('toast');
       el.textContent = text;
@@ -2282,7 +2303,17 @@
         });
 
         const prevVoiceJson = JSON.stringify(voiceStatesMap);
+        const prevRoomPeers = getRoomPeerKeys(connectedVoiceChannelId);
         rebuildActiveVoiceStates();
+
+        // Toca som quando outro membro entra ou sai da sala em que estou
+        if (connectedVoiceChannelId && currentUser && !isJoiningVoice) {
+          const nextRoomPeers = getRoomPeerKeys(connectedVoiceChannelId);
+          const someoneJoined = [...nextRoomPeers].some(k => !prevRoomPeers.has(k));
+          const someoneLeft = [...prevRoomPeers].some(k => !nextRoomPeers.has(k));
+          if (someoneJoined) playVoiceEventSound('join');
+          else if (someoneLeft) playVoiceEventSound('leave');
+        }
 
         if (connectedVoiceChannelId && currentUser && !isJoiningVoice) {
           const me = normUser(currentUser.username);
@@ -2971,8 +3002,7 @@
         document.getElementById('voice-channel-label').textContent = `${ch.name} / ${srv.name}`;
 
         if (!wasConnected) {
-          playTone(520, 0.08, 'sine', 0);
-          playTone(680, 0.11, 'sine', 0.08);
+          playVoiceEventSound('join');
           showToast(`Conectado por voz em ${ch.name}`);
         }
 
@@ -3002,8 +3032,7 @@
       voiceViewMode = 'text';
 
       document.getElementById('voice-connected-panel').classList.add('hidden');
-      playTone(440, 0.09, 'sine', 0);
-      playTone(310, 0.12, 'sine', 0.09);
+      playVoiceEventSound('leave');
       showToast('Desconectado da sala de voz');
       renderChannels();
       renderVoiceStage();
