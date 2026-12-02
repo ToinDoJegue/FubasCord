@@ -44,7 +44,7 @@ export const state = {
   streamQuality: { res: 'auto', fps: 'auto' },
   viewerQuality: { res: 'auto', fps: 'auto' },
   peerRequestedQuality: {},
-  
+
   // Volumes individuais e VAD
   peerVolumes: savedPeerVolumes,
   speakingPeers: {},
@@ -93,7 +93,7 @@ export const state = {
     pcOnline: null,
     webrtcRtt: null,
     packetLoss: 0,
-    qualityMode: 'HD (1080p · 60fps)',
+    qualityMode: 'Auto · 1080p · 60fps',
     lastCheck: null
   },
   networkMonitorTimer: null,
