@@ -40,6 +40,11 @@ export const state = {
   isMuted: false,
   isDeafened: false,
 
+  // Qualidade de vídeo escolhida (transmissor e espectador)
+  streamQuality: { res: 'auto', fps: 'auto' },
+  viewerQuality: { res: 'auto', fps: 'auto' },
+  peerRequestedQuality: {},
+  
   // Volumes individuais e VAD
   peerVolumes: savedPeerVolumes,
   speakingPeers: {},
