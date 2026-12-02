@@ -88,7 +88,7 @@ export async function adaptWebRTCQuality() {
   if (peerIds.length === 0) {
     state.netStats.webrtcRtt = null;
     state.netStats.packetLoss = 0;
-    state.netStats.qualityMode = 'HD (1080p · 60fps)';
+    state.netStats.qualityMode = 'Auto · 1080p · 60fps';
     updateNetworkBadges();
     return;
   }
@@ -128,23 +128,42 @@ export async function adaptWebRTCQuality() {
           const peerCount = Math.max(1, peerIds.length);
           params.degradationPreference = 'maintain-framerate';
 
-          if (maxRtt > 180) {
-            params.encodings[0].maxBitrate = Math.round(900000 / Math.min(peerCount, 2));
-            params.encodings[0].maxFramerate = 24;
-            params.encodings[0].scaleResolutionDownBy = 1.5;
-            state.netStats.qualityMode = 'Anti-Lag (480p · 24fps)';
-          } else if (maxRtt > 110 || peerCount >= 3) {
-            params.encodings[0].maxBitrate = 1500000;
-            params.encodings[0].maxFramerate = 30;
-            params.encodings[0].scaleResolutionDownBy = 1.0;
-            state.netStats.qualityMode = 'Jogos Fluido (720p · 30fps)';
-          } else {
-            params.encodings[0].maxBitrate = 2500000;
-            params.encodings[0].maxFramerate = 30;
-            params.encodings[0].scaleResolutionDownBy = 1.0;
-            state.netStats.qualityMode = 'HD Fluido (720p · 30fps)';
+          const trackSettings = videoSender.track.getSettings ? videoSender.track.getSettings() : {};
+          const sourceHeight = trackSettings.height || 1080;
+
+          // 1. Teto definido pelo transmissor (ou automático por rede)
+          const autoRes = (maxRtt > 160 || peerCount >= 3) ? 720 : 1080;
+          const autoFps = (maxRtt > 130 || peerCount >= 3) ? 30 : 60;
+
+          let targetRes = state.streamQuality.res === 'auto' ? autoRes : Number(state.streamQuality.res);
+          let targetFps = state.streamQuality.fps === 'auto' ? autoFps : Number(state.streamQuality.fps);
+
+          // 2. Se o espectador escolheu uma qualidade menor, limita apenas para ele
+          const req = state.peerRequestedQuality[peerId];
+          if (req) {
+            if (req.res && req.res !== 'auto') targetRes = Math.min(targetRes, Number(req.res));
+            if (req.fps && req.fps !== 'auto') targetFps = Math.min(targetFps, Number(req.fps));
           }
+
+          // 3. Calcula escala e bitrate adequados
+          const scaleDown = sourceHeight > targetRes ? Number((sourceHeight / targetRes).toFixed(2)) : 1.0;
+          let bitrate = 2500000;
+          if (targetRes >= 1080 && targetFps >= 60) bitrate = 4500000;
+          else if (targetRes >= 1080) bitrate = 3200000;
+          else if (targetRes <= 720 && targetFps >= 60) bitrate = 2600000;
+          else bitrate = 1800000;
+
+          if (maxRtt > 180 && state.streamQuality.res === 'auto' && (!req || req.res === 'auto')) {
+            bitrate = Math.round(bitrate * 0.65);
+          }
+
+          params.encodings[0].maxBitrate = bitrate;
+          params.encodings[0].maxFramerate = targetFps;
+          params.encodings[0].scaleResolutionDownBy = Math.max(1.0, scaleDown);
           await videoSender.setParameters(params);
+
+          const modeTag = (state.streamQuality.res === 'auto' && state.streamQuality.fps === 'auto') ? 'Auto' : 'Manual';
+          state.netStats.qualityMode = `${modeTag} · ${targetRes}p · ${targetFps}fps`;
         } catch (e) {}
       }
     }
