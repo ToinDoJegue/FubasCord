@@ -1318,6 +1318,13 @@
       return result;
     }
 
+    function formatBytesCompact(bytes) {
+      const n = Number(bytes || 0);
+      if (n < 1024) return `${n} B`;
+      if (n < 1048576) return `${(n / 1024).toFixed(1)} KB`;
+      return `${(n / 1048576).toFixed(2)} MB`;
+    }
+
     async function collectPeerDiagnostics() {
       const me = currentUser ? normUser(currentUser.username) : '';
       const occupants = Object.values(voiceStatesMap).filter(v => v.channelId === connectedVoiceChannelId && normUser(v.username) !== me);
@@ -1328,9 +1335,15 @@
         const entry = peerConnections[peerKey];
         const pc = entry?.pc;
         const vState = voiceStatesMap[peerKey];
+        const uInfo = usersMap[peerKey];
         const info = {
           username: peerKey,
-          name: vState?.name || usersMap[peerKey]?.name || peerKey,
+          name: vState?.name || uInfo?.name || peerKey,
+          emoji: vState?.emoji || uInfo?.emoji || '😎',
+          color: vState?.color || uInfo?.color || '#5865f2',
+          isMutedRemote: Boolean(vState?.isMuted),
+          isStreamingRemote: Boolean(vState?.isStreaming),
+          localVolumePct: getPeerVolume(peerKey),
           hasPc: Boolean(pc),
           connectionState: pc?.connectionState || 'none',
           iceConnectionState: pc?.iceConnectionState || 'none',
@@ -1362,26 +1375,57 @@
                 const lc = candidates[r.localCandidateId];
                 const rc = candidates[r.remoteCandidateId];
                 if (lc && rc) {
+                  const lcAddr = lc.address || lc.ip || '';
+                  const rcAddr = rc.address || rc.ip || '';
+                  const relayUsed = lc.candidateType === 'relay' || rc.candidateType === 'relay';
+                  const isOracle = lcAddr === '129.148.57.27' || rcAddr === '129.148.57.27' || (lc.url && lc.url.includes('129.148.57.27'));
                   info.route = {
-                    localType: lc.candidateType,
-                    remoteType: rc.candidateType,
-                    protocol: lc.protocol,
-                    rttMs: r.currentRoundTripTime ? Math.round(r.currentRoundTripTime * 1000) : null,
-                    usingRelay: lc.candidateType === 'relay' || rc.candidateType === 'relay'
+                    state: r.state,
+                    rttMs: r.currentRoundTripTime != null ? Math.round(r.currentRoundTripTime * 1000) : null,
+                    availableOutKbps: r.availableOutgoingBitrate ? Math.round(r.availableOutgoingBitrate / 1000) : null,
+                    localType: `${lc.candidateType}/${lc.protocol || 'udp'}`,
+                    remoteType: `${rc.candidateType}/${rc.protocol || 'udp'}`,
+                    localAddress: lcAddr || null,
+                    remoteAddress: rcAddr || null,
+                    relayUsed,
+                    isOracle
                   };
                 }
               }
               if (r.type === 'inbound-rtp' && r.kind === 'audio') {
-                info.audioIn = { bytes: r.bytesReceived || 0, packets: r.packetsReceived || 0, lost: r.packetsLost || 0 };
+                info.audioIn = {
+                  bytes: r.bytesReceived || 0,
+                  packets: r.packetsReceived || 0,
+                  lost: r.packetsLost || 0,
+                  jitterMs: r.jitter != null ? Math.round(r.jitter * 1000) : 0
+                };
               }
               if (r.type === 'outbound-rtp' && r.kind === 'audio') {
-                info.audioOut = { bytes: r.bytesSent || 0, packets: r.packetsSent || 0 };
+                info.audioOut = {
+                  bytes: r.bytesSent || 0,
+                  packets: r.packetsSent || 0
+                };
               }
               if (r.type === 'inbound-rtp' && r.kind === 'video') {
-                info.videoIn = { bytes: r.bytesReceived || 0, framesDecoded: r.framesDecoded || 0, width: r.frameWidth || 0, height: r.frameHeight || 0 };
+                info.videoIn = {
+                  bytes: r.bytesReceived || 0,
+                  framesDecoded: r.framesDecoded || 0,
+                  framesDropped: r.framesDropped || 0,
+                  width: r.frameWidth || 0,
+                  height: r.frameHeight || 0,
+                  fps: r.framesPerSecond != null ? Math.round(r.framesPerSecond) : 0,
+                  lost: r.packetsLost || 0
+                };
               }
               if (r.type === 'outbound-rtp' && r.kind === 'video') {
-                info.videoOut = { bytes: r.bytesSent || 0, framesEncoded: r.framesEncoded || 0 };
+                info.videoOut = {
+                  bytes: r.bytesSent || 0,
+                  framesEncoded: r.framesEncoded || 0,
+                  width: r.frameWidth || 0,
+                  height: r.frameHeight || 0,
+                  fps: r.framesPerSecond != null ? Math.round(r.framesPerSecond) : 0,
+                  limitation: r.qualityLimitationReason || 'none'
+                };
               }
             });
           } catch (e) {}
@@ -1392,14 +1436,22 @@
         } else if (info.connectionState === 'failed' || info.iceConnectionState === 'failed') {
           info.diagnosis = 'FALHA ICE/NAT: Roteador/Firewall bloqueou rota direta e TURN falhou.';
         } else if (info.connectionState === 'connected' || info.iceConnectionState === 'connected' || info.iceConnectionState === 'completed') {
-          const via = info.route?.usingRelay ? 'TURN Relay' : 'P2P Direto';
-          if (info.audioIn && info.audioIn.bytes > 0) {
-            info.diagnosis = `OK (${via}${info.route?.rttMs ? ` · ${info.route.rttMs}ms` : ''}) — Recebendo áudio normalmente.`;
+          const viaLabel = info.route?.relayUsed
+            ? (info.route.isOracle ? 'Via Servidor TURN São Paulo 129.148.57.27' : 'Via TURN Relay')
+            : 'Via P2P Direto';
+          const pingPart = info.route?.rttMs != null ? ` · ${info.route.rttMs}ms` : '';
+
+          if (info.localVolumePct === 0) {
+            info.diagnosis = `ATENÇÃO (${viaLabel}${pingPart}): Você silenciou o volume local deste participante (0%).`;
+          } else if (info.isStreamingRemote && watchingStreamId === peerKey && (!info.videoIn || info.videoIn.fps === 0)) {
+            info.diagnosis = `CONECTADO (${viaLabel}${pingPart}) — Áudio OK, mas vídeo da live está em 0 FPS / aguardando quadros.`;
+          } else if (info.audioIn && info.audioIn.bytes > 0) {
+            info.diagnosis = `OK (${viaLabel}${pingPart}) — Recebendo áudio normalmente.`;
           } else {
-            info.diagnosis = `CONECTADO (${via}), mas 0 bytes de áudio recebidos (amigo mutado ou sem microfone).`;
+            info.diagnosis = `CONECTADO (${viaLabel}${pingPart}), mas 0 bytes de áudio recebidos (participante mutado ou sem microfone).`;
           }
         } else {
-          info.diagnosis = 'NEGOCIANDO: Tentando fechar conexão direta ou via TURN São Paulo...';
+          info.diagnosis = 'NEGOCIANDO: Tentando fechar conexão direta ou via TURN São Paulo (129.148.57.27)...';
         }
         list.push(info);
       }
@@ -1429,6 +1481,7 @@
           isDeafened,
           isSharingScreen,
           watchingStreamId,
+          audioPrefs: { ...audioPrefs },
           localMicTracks: (localMicStream?.getAudioTracks() || []).map(t => ({ label: t.label, state: t.readyState, enabled: t.enabled, muted: t.muted })),
           localScreenTracks: (localScreenStream?.getTracks() || []).map(t => ({ kind: t.kind, label: t.label, state: t.readyState, enabled: t.enabled })),
           stageVideoState: stageVid ? {
@@ -1446,7 +1499,7 @@
           .filter(v => v.channelId === connectedVoiceChannelId)
           .map(v => ({ user: v.username, channel: v.channelId, muted: v.isMuted, streaming: v.isStreaming })),
         peers,
-        recentEvents: netEventLogs.slice(-50)
+        recentEvents: netEventLogs.slice(-60)
       };
     }
 
@@ -1458,6 +1511,24 @@
       ensurePeerEntry(target);
       showToast(`🔄 Reconectando com @${target}...`);
       setTimeout(() => window.refreshPeerReportView(), 400);
+    };
+
+    window.reconnectAllPeers = async () => {
+      if (!connectedVoiceChannelId || !currentUser) {
+        showToast('Entre em uma sala de voz primeiro.');
+        return;
+      }
+      const me = normUser(currentUser.username);
+      const targets = Object.values(voiceStatesMap)
+        .filter(v => v.channelId === connectedVoiceChannelId && normUser(v.username) !== me)
+        .map(v => normUser(v.username));
+      logNetEvent('ACTION', `Reconexão geral solicitada para ${targets.length} participante(s)`);
+      targets.forEach(t => {
+        destroyPeerEntry(t);
+        ensurePeerEntry(t);
+      });
+      showToast(`🔄 Reconectando todos os participantes (${targets.length})...`);
+      setTimeout(() => window.refreshPeerReportView(), 500);
     };
 
     window.triggerIceProbeInModal = async () => {
@@ -1472,6 +1543,7 @@
       const container = document.getElementById('peer-report-list');
       const probeEl = document.getElementById('probe-status-text');
       const logsEl = document.getElementById('peer-report-logs');
+      const jsonPreviewEl = document.getElementById('peer-report-json-preview');
       if (!container) return;
 
       if (probeEl) {
@@ -1490,7 +1562,7 @@
       if (peers.length === 0) {
         container.innerHTML = `
           <div class="bg-[#1e1f22] rounded-lg p-4 text-center text-xs text-[#949ba4]">
-            ${connectedVoiceChannelId ? 'Nenhum outro membro conectado nesta sala de voz no momento.' : 'Entre em uma sala de voz para inspecionar a conexão P2P com seus amigos.'}
+            ${connectedVoiceChannelId ? 'Nenhum outro membro conectado nesta sala de voz no momento.' : 'Entre em uma sala de voz para inspecionar a conexão P2P detalhada com seus amigos.'}
           </div>
         `;
       } else {
@@ -1498,23 +1570,76 @@
           const isOk = p.connectionState === 'connected' || p.iceConnectionState === 'connected' || p.iceConnectionState === 'completed';
           const isFail = p.connectionState === 'failed' || p.iceConnectionState === 'failed';
           const stateColor = isOk ? 'text-[#23a55a]' : (isFail ? 'text-[#f23f43]' : 'text-[#f0b232]');
+          const diagBg = isOk ? 'bg-[#23a55a]/10 border-[#23a55a]/30 text-[#dbdee1]' : (isFail ? 'bg-[#f23f43]/15 border-[#f23f43]/40 text-[#f23f43]' : 'bg-[#f0b232]/10 border-[#f0b232]/30 text-[#f0b232]');
+
+          const routeLabel = p.route ? `${p.route.localType} ↔ ${p.route.remoteType}` : 'aguardando';
+          const pingLabel = p.route?.rttMs != null ? `${p.route.rttMs} ms` : '-- ms';
+          const bwLabel = p.route?.availableOutKbps ? `${p.route.availableOutKbps} kbps` : '--';
+
+          const aInText = p.audioIn ? `${formatBytesCompact(p.audioIn.bytes)} · ${p.audioIn.packets} pkts` : '0 B · 0 pkts';
+          const aLossJitter = p.audioIn ? `Perda: ${p.audioIn.lost} · Jitter: ${p.audioIn.jitterMs}ms` : 'Perda: 0 · Jitter: 0ms';
+          const aOutText = p.audioOut ? `${formatBytesCompact(p.audioOut.bytes)} (${p.audioOut.packets} pkts)` : '0 B';
+
+          const vInRes = p.videoIn && p.videoIn.width ? `${p.videoIn.width}×${p.videoIn.height} @ ${p.videoIn.fps}fps` : 'Sem vídeo ativo';
+          const vInFrames = p.videoIn ? `Decod.: ${p.videoIn.framesDecoded}f · Drop: ${p.videoIn.framesDropped}f · Perda: ${p.videoIn.lost}` : `Tracks: ${p.remoteTracks.video.join(',') || 'nenhuma'}`;
+
+          const vOutRes = p.videoOut && p.videoOut.framesEncoded > 0
+            ? `${p.videoOut.width || '?'}×${p.videoOut.height || '?'} @ ${p.videoOut.fps}fps (${p.videoOut.framesEncoded}f)`
+            : 'Não enviando tela';
+          const vOutLim = p.videoOut ? `Limitação: ${p.videoOut.limitation} · ${formatBytesCompact(p.videoOut.bytes)}` : 'Limitação: none';
+
           return `
-            <div class="bg-[#1e1f22] border border-[#35373c] rounded-lg p-3 space-y-1.5">
-              <div class="flex items-center justify-between gap-2">
-                <div class="min-w-0">
-                  <span class="text-xs font-bold text-white">${escapeHtml(p.name)}</span>
-                  <span class="text-[11px] text-[#949ba4] ml-1">@${escapeHtml(p.username)}</span>
+            <div class="bg-[#1e1f22] border border-[#35373c] rounded-lg p-3 space-y-2.5">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <div class="flex items-center gap-2 min-w-0">
+                  <span style="background:${p.color}" class="w-7 h-7 rounded-full flex items-center justify-center text-xs text-white shrink-0">${escapeHtml(p.emoji)}</span>
+                  <div class="min-w-0">
+                    <div class="flex items-center gap-1.5 flex-wrap">
+                      <span class="text-xs font-bold text-white">${escapeHtml(p.name)}</span>
+                      <span class="text-[11px] text-[#949ba4]">@${escapeHtml(p.username)}</span>
+                      ${p.isMutedRemote ? `<span class="text-[10px] bg-[#f23f43]/20 text-[#f23f43] px-1.5 py-0.2 rounded font-semibold">🔇 Mutado</span>` : ''}
+                      ${p.isStreamingRemote ? `<span class="text-[10px] bg-[#f23f43] text-white px-1.5 py-0.2 rounded font-extrabold">AO VIVO</span>` : ''}
+                    </div>
+                    <p class="text-[10px] text-[#949ba4] font-mono">Sig: ${p.signalingState} · Gather: ${p.iceGatheringState} · Vol. Local: ${p.localVolumePct}%</p>
+                  </div>
                 </div>
-                <div class="flex items-center gap-1.5 shrink-0">
+                <div class="flex items-center gap-2 shrink-0">
                   <span class="text-[11px] font-mono font-bold ${stateColor}">${p.connectionState} / ${p.iceConnectionState}</span>
-                  <button type="button" onclick="reconnectSinglePeer('${p.username}')" class="px-2 py-0.5 rounded bg-[#5865f2] hover:bg-[#4752c4] text-white text-[10px] font-semibold cursor-pointer">🔄 Reconectar</button>
+                  <button type="button" onclick="reconnectSinglePeer('${p.username}')" class="px-2.5 py-1 rounded bg-[#5865f2] hover:bg-[#4752c4] text-white text-[10px] font-semibold cursor-pointer transition">🔄 Reconectar</button>
                 </div>
               </div>
-              <p class="text-[11px] text-[#dbdee1]">${escapeHtml(p.diagnosis)}</p>
-              <div class="flex flex-wrap gap-2 text-[10px] text-[#949ba4] font-mono">
-                <span>Rota: ${p.route ? `${p.route.localType}↔${p.route.remoteType} (${p.route.protocol})` : 'nenhuma'}</span>
-                <span>Áudio IN: ${p.audioIn ? `${p.audioIn.bytes}B` : '0B'}</span>
-                <span>Vídeo IN: ${p.videoIn ? `${p.videoIn.framesDecoded}f (${p.videoIn.width}x${p.videoIn.height})` : '0f'}</span>
+
+              <div class="border rounded px-2.5 py-1.5 text-[11px] font-medium ${diagBg}">
+                ${escapeHtml(p.diagnosis)}
+              </div>
+
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[10px] font-mono">
+                <div class="bg-[#232428] border border-[#2b2d31] rounded p-2 space-y-0.5">
+                  <div class="text-[#949cf7] font-sans font-bold uppercase text-[10px]">🌐 Rota & Latência</div>
+                  <div class="text-white">Ping (RTT): <span class="text-[#23a55a] font-bold">${pingLabel}</span> · Banda: ${bwLabel}</div>
+                  <div class="text-[#b5bac1] truncate" title="${escapeHtml(routeLabel)}">Par: ${escapeHtml(routeLabel)}</div>
+                  <div class="text-[#949ba4] truncate">IPs: ${escapeHtml(p.route?.localAddress || '?')} ↔ ${escapeHtml(p.route?.remoteAddress || '?')}</div>
+                </div>
+
+                <div class="bg-[#232428] border border-[#2b2d31] rounded p-2 space-y-0.5">
+                  <div class="text-[#23a55a] font-sans font-bold uppercase text-[10px]">🎙️ Áudio (Voz Recebida / Enviada)</div>
+                  <div class="text-white">IN: ${aInText}</div>
+                  <div class="text-[#b5bac1]">${aLossJitter}</div>
+                  <div class="text-[#949ba4]">OUT: ${aOutText} · Track: ${escapeHtml(p.remoteTracks.audio.join(',') || 'nenhuma')}</div>
+                </div>
+
+                <div class="bg-[#232428] border border-[#2b2d31] rounded p-2 space-y-0.5">
+                  <div class="text-[#f0b232] font-sans font-bold uppercase text-[10px]">🖥️ Vídeo Recebido (Live IN)</div>
+                  <div class="text-white">${escapeHtml(vInRes)}</div>
+                  <div class="text-[#b5bac1]">${escapeHtml(vInFrames)}</div>
+                  <div class="text-[#949ba4]">Dados: ${p.videoIn ? formatBytesCompact(p.videoIn.bytes) : '0 B'}</div>
+                </div>
+
+                <div class="bg-[#232428] border border-[#2b2d31] rounded p-2 space-y-0.5">
+                  <div class="text-[#eb459e] font-sans font-bold uppercase text-[10px]">📤 Vídeo Enviado (Sua Tela OUT)</div>
+                  <div class="text-white">${escapeHtml(vOutRes)}</div>
+                  <div class="text-[#b5bac1]">${escapeHtml(vOutLim)}</div>
+                </div>
               </div>
             </div>
           `;
@@ -1522,7 +1647,12 @@
       }
 
       if (logsEl) {
-        logsEl.textContent = netEventLogs.slice(-15).map(l => `[${l.t}] [${l.cat}] ${l.msg}`).join('\n') || 'Sem eventos registrados ainda.';
+        logsEl.textContent = netEventLogs.slice(-40).map(l => `[${l.t}] [${l.cat}] ${l.msg}`).join('\n') || 'Sem eventos registrados ainda.';
+      }
+
+      if (jsonPreviewEl && jsonPreviewEl.offsetParent !== null) {
+        const fullRep = await buildFullDiagnosticReport();
+        jsonPreviewEl.textContent = JSON.stringify(fullRep, null, 2);
       }
     };
 
@@ -1531,7 +1661,7 @@
       const report = await buildFullDiagnosticReport();
       const json = JSON.stringify(report, null, 2);
       copyTextSafe(json);
-      showToast('📋 Relatório técnico copiado! Cole no chat para análise.');
+      showToast('📋 Relatório técnico completo copiado! Cole no chat para análise.');
     };
 
     window.downloadDiagnosticReport = async () => {
@@ -1544,42 +1674,51 @@
       a.download = `fubascord-report-${Date.now()}.json`;
       a.click();
       URL.revokeObjectURL(url);
-      showToast('⬇️ Relatório .json baixado!');
+      showToast('⬇️ Relatório .json completo baixado!');
     };
 
     window.openPeerReportModal = () => {
       openModal(`
         <div class="p-5 space-y-3.5 max-h-[90vh] overflow-y-auto">
-          <div class="flex items-center justify-between">
+          <div class="flex items-center justify-between gap-2">
             <div>
-              <h3 class="text-lg font-bold text-white">🛠️ Testador P2P & Reportador de Problemas</h3>
-              <p class="text-xs text-[#949ba4]">Veja o status real com cada amigo e gere um relatório para correção</p>
+              <h3 class="text-lg font-bold text-white">🛠️ Testador P2P & Reportador Completo</h3>
+              <p class="text-xs text-[#949ba4]">Telemetria detalhada de voz, vídeo, FPS, perda de pacotes, rota TURN e logs</p>
             </div>
             <button type="button" onclick="closeModal()" class="text-[#949ba4] hover:text-white cursor-pointer">✕</button>
           </div>
 
-          <div class="bg-[#232428] border border-[#35373c] rounded-lg p-3 flex items-center justify-between gap-2">
+          <div class="bg-[#232428] border border-[#35373c] rounded-lg p-3 flex flex-wrap items-center justify-between gap-2">
             <div class="min-w-0">
-              <p class="text-[11px] font-bold uppercase text-[#949ba4]">Teste de Servidor STUN / TURN</p>
-              <p id="probe-status-text" class="text-xs text-white mt-0.5 truncate">Aguardando teste...</p>
+              <p class="text-[11px] font-bold uppercase text-[#949ba4]">Teste de Servidor STUN / TURN (Oracle SP)</p>
+              <p id="probe-status-text" class="text-xs text-white mt-0.5">Aguardando teste...</p>
             </div>
-            <button type="button" onclick="triggerIceProbeInModal()" class="px-3 py-1.5 rounded bg-[#5865f2] hover:bg-[#4752c4] text-white text-xs font-semibold cursor-pointer shrink-0">⚡ Testar TURN</button>
+            <div class="flex items-center gap-1.5 shrink-0">
+              <button type="button" onclick="refreshPeerReportView()" class="px-2.5 py-1.5 rounded bg-[#383a40] hover:bg-[#43464d] text-white text-xs font-semibold cursor-pointer">🔄 Atualizar</button>
+              <button type="button" onclick="reconnectAllPeers()" class="px-2.5 py-1.5 rounded bg-[#f0b232]/20 hover:bg-[#f0b232]/35 text-[#f0b232] text-xs font-semibold cursor-pointer">🔧 Reconectar Todos</button>
+              <button type="button" onclick="triggerIceProbeInModal()" class="px-3 py-1.5 rounded bg-[#5865f2] hover:bg-[#4752c4] text-white text-xs font-semibold cursor-pointer">⚡ Testar TURN</button>
+            </div>
           </div>
 
           <div class="space-y-2">
-            <p class="text-[11px] font-bold uppercase text-[#949ba4]">Conexões Ativas na Sala de Voz</p>
-            <div id="peer-report-list" class="space-y-2"></div>
+            <p class="text-[11px] font-bold uppercase text-[#949ba4]">Conexões Ativas & Métricas em Tempo Real</p>
+            <div id="peer-report-list" class="space-y-2.5"></div>
           </div>
 
           <div class="space-y-1.5">
             <label class="block text-[11px] font-bold uppercase text-[#949ba4]">📝 Reportar Problema (descreva o que aconteceu)</label>
-            <input id="report-problem-desc" type="text" placeholder="Ex: Não escuto o Kassak / Tela ficou preta ao assistir" class="w-full bg-[#1e1f22] text-white rounded px-3 py-2 text-xs outline-none focus:ring-2 focus:ring-[#5865f2]" />
+            <input id="report-problem-desc" type="text" placeholder="Ex: Não escuto o Kassak / Live do Maykiin travando FPS" class="w-full bg-[#1e1f22] text-white rounded px-3 py-2 text-xs outline-none focus:ring-2 focus:ring-[#5865f2]" />
           </div>
 
           <div class="space-y-1">
-            <p class="text-[11px] font-bold uppercase text-[#949ba4]">Últimos Eventos Técnicos</p>
-            <pre id="peer-report-logs" class="bg-[#111214] text-[#b5bac1] text-[10px] font-mono p-2.5 rounded-lg max-h-28 overflow-y-auto whitespace-pre-wrap selectable"></pre>
+            <p class="text-[11px] font-bold uppercase text-[#949ba4]">Últimos Eventos Técnicos (até 40 registros)</p>
+            <pre id="peer-report-logs" class="bg-[#111214] text-[#b5bac1] text-[10px] font-mono p-2.5 rounded-lg max-h-36 overflow-y-auto whitespace-pre-wrap selectable"></pre>
           </div>
+
+          <details ontoggle="if(this.open) refreshPeerReportView()" class="bg-[#232428] border border-[#35373c] rounded-lg px-3 py-2">
+            <summary class="text-[11px] font-bold uppercase text-[#949cf7] cursor-pointer select-none">🔎 Inspecionar JSON Completo do Relatório</summary>
+            <pre id="peer-report-json-preview" class="mt-2 bg-[#111214] text-[#23a55a] text-[10px] font-mono p-2.5 rounded max-h-48 overflow-y-auto whitespace-pre-wrap selectable">Carregando...</pre>
+          </details>
 
           <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[#26272d]">
             <button type="button" onclick="downloadDiagnosticReport()" class="px-3 py-2 rounded bg-[#383a40] hover:bg-[#43464d] text-white text-xs font-semibold cursor-pointer">⬇️ Baixar .json</button>
@@ -1588,8 +1727,9 @@
             </div>
           </div>
         </div>
-      `, 'max-w-xl');
+      `, 'max-w-2xl');
 
+      if (!lastIceProbe) runIceProbe().then(() => window.refreshPeerReportView());
       window.refreshPeerReportView();
       if (peerReportRefreshTimer) clearInterval(peerReportRefreshTimer);
       peerReportRefreshTimer = setInterval(() => window.refreshPeerReportView(), 2000);
@@ -2456,16 +2596,6 @@
           ],
           username: 'fubas',
           credential: 'FubasTurn2026'
-        },
-        {
-          urls: [
-            'turn:a.relay.metered.ca:80',
-            'turn:a.relay.metered.ca:80?transport=tcp',
-            'turn:a.relay.metered.ca:443',
-            'turns:a.relay.metered.ca:443?transport=tcp'
-          ],
-          username: 'e8dd65b92f62d3e36cae59e7',
-          credential: '2y3+2W5hA1N6d7u/'
         }
       ],
       iceCandidatePoolSize: 10
