@@ -96,6 +96,22 @@
 
       <!-- Formulário de Login -->
       <form id="form-login" onsubmit="handleLogin(event)" class="p-6 pt-4 space-y-3.5">
+        <!-- Sessão salva (1 clique, sem login automático forçado) -->
+        <div id="saved-session-card" class="hidden bg-[#232428] border border-[#5865f2]/40 rounded-lg p-3 flex items-center justify-between gap-2">
+          <div class="flex items-center gap-2.5 min-w-0">
+            <div id="saved-session-avatar" class="w-9 h-9 rounded-full flex items-center justify-center text-base text-white bg-[#5865f2] shrink-0">😎</div>
+            <div class="min-w-0 leading-tight">
+              <p class="text-[10px] font-bold uppercase text-[#949cf7]">Última conta usada</p>
+              <p id="saved-session-name" class="text-xs font-semibold text-white truncate">Usuário</p>
+              <p id="saved-session-user" class="text-[11px] text-[#949ba4] truncate">@usuario</p>
+            </div>
+          </div>
+          <div class="flex items-center gap-1.5 shrink-0">
+            <button type="button" onclick="continueSavedSession()" class="px-3 py-1.5 rounded bg-[#23a55a] hover:bg-[#1a8245] text-white text-xs font-semibold cursor-pointer transition">Continuar</button>
+            <button type="button" onclick="clearSavedSession()" title="Esquecer conta salva" class="p-1.5 rounded bg-[#383a40] hover:bg-[#f23f43] text-[#b5bac1] hover:text-white text-xs cursor-pointer transition">✕</button>
+          </div>
+        </div>
+
         <div>
           <label class="block text-[11px] font-bold uppercase text-[#b5bac1] mb-1">Nome de usuário</label>
           <input id="login-username" type="text" required placeholder="ex: lucas" autocomplete="username" class="w-full bg-[#1e1f22] text-white rounded px-3 py-2.5 text-sm outline-none focus:ring-2 focus:ring-[#5865f2]" />
@@ -104,6 +120,10 @@
           <label class="block text-[11px] font-bold uppercase text-[#b5bac1] mb-1">Senha</label>
           <input id="login-password" type="password" required placeholder="••••••••" autocomplete="current-password" class="w-full bg-[#1e1f22] text-white rounded px-3 py-2.5 text-sm outline-none focus:ring-2 focus:ring-[#5865f2]" />
         </div>
+        <label class="flex items-center gap-2 text-xs text-[#b5bac1] cursor-pointer select-none">
+          <input id="login-auto-signin" type="checkbox" class="accent-[#5865f2] rounded cursor-pointer" />
+          <span>Entrar automaticamente na próxima visita</span>
+        </label>
         <p id="login-error" class="hidden text-xs text-[#f23f43] bg-[#f23f43]/10 border border-[#f23f43]/30 rounded px-3 py-2"></p>
         <button type="submit" id="btn-login-submit" class="w-full bg-[#5865f2] hover:bg-[#4752c4] text-white font-semibold py-2.5 rounded text-sm transition cursor-pointer">
           Entrar no FubasCord
@@ -401,6 +421,10 @@
           <button id="stage-btn-deafen" type="button" onclick="toggleDeafen()" class="w-11 h-11 rounded-full bg-[#2b2d31] hover:bg-[#35373c] text-white flex items-center justify-center cursor-pointer transition">
             <svg class="w-5 h-5" fill="currentColor" viewBox="0 0 24 24"><path d="M12 3a9 9 0 0 0-9 9v7c0 1.1.9 2 2 2h4v-8H5v-1a7 7 0 0 1 14 0v1h-4v8h4c1.1 0 2-.9 2-2v-7a9 9 0 0 0-9-9z"/></svg>
           </button>
+          <button type="button" onclick="openProfileModal('audio')" title="Melhorias de Áudio e Supressão de Ruído" class="flex items-center gap-1.5 px-3.5 h-11 rounded-full bg-[#2b2d31] hover:bg-[#35373c] text-white text-xs font-semibold cursor-pointer transition">
+            <span>🎛️</span>
+            <span class="hidden sm:inline">Áudio</span>
+          </button>
           <button type="button" onclick="disconnectVoice()" class="w-12 h-11 rounded-full bg-[#f23f43] hover:bg-[#da373c] text-white flex items-center justify-center cursor-pointer transition shadow-lg">
             <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M16 8l2-2m0 0l2-2m-2 2l-2-2m2 2l2 2M5 3a2 2 0 00-2 2v1c0 8.284 6.716 15 15 15h1a2 2 0 002-2v-3.28a1 1 0 00-.684-.948l-4.493-1.498a1 1 0 00-1.21.502l-1.13 2.257a11.042 11.042 0 01-5.516-5.517l2.257-1.128a1 1 0 00.502-1.21L9.228 3.683A1 1 0 008.279 3H5z"/></svg>
           </button>
@@ -459,31 +483,10 @@
     const docPath = (colName, id) => doc(db, 'artifacts', APP_ID, 'public', 'data', colName, id);
 
     // =========================================================================
-    // LOGGER DE EVENTOS DE REDE & WEBRTC (PARA RELATÓRIO DE DIAGNÓSTICO)
-    // =========================================================================
-    const MAX_DIAG_LOGS = 90;
-    const diagEventLog = [];
-    let peerReportRefreshTimer = null;
-    let lastIceProbeSummary = null;
-
-    function logNetEvent(category, message, extra = null) {
-      const now = new Date();
-      const time = now.toTimeString().slice(0, 8) + '.' + String(now.getMilliseconds()).padStart(3, '0');
-      diagEventLog.push({
-        t: time,
-        cat: category,
-        msg: message,
-        extra: extra || undefined
-      });
-      if (diagEventLog.length > MAX_DIAG_LOGS) {
-        diagEventLog.shift();
-      }
-    }
-
-    // =========================================================================
     // ESTADO DA APLICAÇÃO
     // =========================================================================
     let currentUser = null;
+    let pendingSavedUser = null;
     let usersMap = {};
     let serversMap = {};
     let messagesList = [];
@@ -504,6 +507,35 @@
     let isMuted = false;
     let isDeafened = false;
 
+    let peerVolumes = {};
+    try {
+      peerVolumes = JSON.parse(localStorage.getItem('fubascord_peer_volumes') || '{}');
+    } catch (e) {
+      peerVolumes = {};
+    }
+    let speakingPeers = {};
+    let vadAudioCtx = null;
+    let vadAnalysers = {};
+    let vadLoopTimer = null;
+
+    // Preferências individuais de melhorias de áudio por usuário
+    const DEFAULT_AUDIO_PREFS = {
+      noiseSuppression: true,
+      echoCancellation: true,
+      autoGainControl: true,
+      voiceClarity: true,
+      noiseGate: false,
+      gateThreshold: 14,
+      micGain: 100,
+      deviceId: 'default'
+    };
+    let audioPrefs = { ...DEFAULT_AUDIO_PREFS };
+    let rawMicStream = null;
+    let micPipeline = null;
+    let micLoopbackAudioEl = null;
+    let micPreviewStream = null;
+    let micPreviewAnimFrame = null;
+
     let selectedRegEmoji = '😎';
     let selectedRegColor = '#5865f2';
 
@@ -516,7 +548,7 @@
     };
 
     // =========================================================================
-    // REDE, BACKUP (GITHUB <-> PC) E ANTI-TRAVAMENTO DE VOZ/VÍDEO
+    // REDE, BACKUP (GITHUB <-> PC) E LOGS DE DIAGNÓSTICO P2P
     // =========================================================================
     let netConfig = {
       githubUrl: window.location.origin.includes('github.io') ? window.location.href.split('#')[0].split('?')[0] : '',
@@ -537,6 +569,9 @@
     };
 
     let networkMonitorTimer = null;
+    let netEventLogs = [];
+    let lastIceProbe = null;
+    let peerReportRefreshTimer = null;
 
     function normUser(u) {
       return String(u || '').trim().toLowerCase();
@@ -546,6 +581,489 @@
       return Boolean(currentUser && currentUser.isAdmin === true);
     }
 
+    // =========================================================================
+    // MELHORIAS DE ÁUDIO POR USUÁRIO (SUPRESSÃO DE RUÍDO, FILTRO ESTÚDIO & GATE)
+    // =========================================================================
+    function getAudioPrefsStorageKey() {
+      const uname = currentUser ? normUser(currentUser.username) : '';
+      return uname ? `fubascord_audio_prefs_${uname}` : 'fubascord_audio_prefs_guest';
+    }
+
+    function loadUserAudioPrefs() {
+      try {
+        const raw = localStorage.getItem(getAudioPrefsStorageKey()) || localStorage.getItem('fubascord_audio_prefs_guest');
+        if (raw) {
+          audioPrefs = { ...DEFAULT_AUDIO_PREFS, ...JSON.parse(raw) };
+        } else {
+          audioPrefs = { ...DEFAULT_AUDIO_PREFS };
+        }
+      } catch (e) {
+        audioPrefs = { ...DEFAULT_AUDIO_PREFS };
+      }
+    }
+
+    function saveUserAudioPrefs() {
+      try {
+        localStorage.setItem(getAudioPrefsStorageKey(), JSON.stringify(audioPrefs));
+      } catch (e) {}
+    }
+
+    function teardownMicPipeline() {
+      if (micPipeline) {
+        try { micPipeline.source.disconnect(); } catch (e) {}
+        try { micPipeline.highpass.disconnect(); } catch (e) {}
+        try { micPipeline.lowpass.disconnect(); } catch (e) {}
+        try { micPipeline.compressor.disconnect(); } catch (e) {}
+        try { micPipeline.gateGain.disconnect(); } catch (e) {}
+        try { micPipeline.boostGain.disconnect(); } catch (e) {}
+        micPipeline = null;
+      }
+    }
+
+    function buildProcessedMicStream(sourceStream) {
+      teardownMicPipeline();
+      try {
+        const ctx = ensureVadAudioCtx();
+        if (!ctx) return sourceStream;
+
+        const source = ctx.createMediaStreamSource(sourceStream);
+        const highpass = ctx.createBiquadFilter();
+        highpass.type = 'highpass';
+
+        const lowpass = ctx.createBiquadFilter();
+        lowpass.type = 'lowpass';
+
+        const compressor = ctx.createDynamicsCompressor();
+        const gateGain = ctx.createGain();
+        gateGain.gain.value = 1.0;
+
+        const boostGain = ctx.createGain();
+        const destination = ctx.createMediaStreamDestination();
+
+        source.connect(highpass);
+        highpass.connect(lowpass);
+        lowpass.connect(compressor);
+        compressor.connect(gateGain);
+        gateGain.connect(boostGain);
+        boostGain.connect(destination);
+
+        micPipeline = { ctx, source, highpass, lowpass, compressor, gateGain, boostGain, destination };
+        syncMicPipelineNodes();
+
+        const outStream = destination.stream;
+        outStream.getAudioTracks().forEach(t => { t.enabled = !isMuted; });
+        return outStream;
+      } catch (err) {
+        console.warn('Falha ao criar pipeline de áudio, usando stream direto:', err);
+        return sourceStream;
+      }
+    }
+
+    function syncMicPipelineNodes() {
+      if (!micPipeline) return;
+      const { ctx, highpass, lowpass, compressor, gateGain, boostGain } = micPipeline;
+      const now = ctx.currentTime;
+
+      if (audioPrefs.voiceClarity) {
+        // Corta ruído grave de cooler/ventilador (<90Hz) e chiado agudo (>11kHz) + nivela a voz
+        highpass.frequency.setTargetAtTime(90, now, 0.02);
+        lowpass.frequency.setTargetAtTime(11500, now, 0.02);
+        compressor.threshold.setTargetAtTime(-26, now, 0.02);
+        compressor.knee.setTargetAtTime(20, now, 0.02);
+        compressor.ratio.setTargetAtTime(4, now, 0.02);
+        compressor.attack.setTargetAtTime(0.003, now, 0.02);
+        compressor.release.setTargetAtTime(0.2, now, 0.02);
+      } else {
+        highpass.frequency.setTargetAtTime(10, now, 0.02);
+        lowpass.frequency.setTargetAtTime(20000, now, 0.02);
+        compressor.threshold.setTargetAtTime(0, now, 0.02);
+        compressor.ratio.setTargetAtTime(1, now, 0.02);
+      }
+
+      if (!audioPrefs.noiseGate) {
+        gateGain.gain.setTargetAtTime(1.0, now, 0.02);
+      }
+
+      const gainVal = Math.max(0, Math.min(2.0, Number(audioPrefs.micGain || 100) / 100));
+      boostGain.gain.setTargetAtTime(gainVal, now, 0.02);
+    }
+
+    async function applyAudioPrefsLive(reacquireHardware = false) {
+      saveUserAudioPrefs();
+      syncMicPipelineNodes();
+
+      if (!rawMicStream && !localMicStream) return;
+
+      const rawTrack = rawMicStream?.getAudioTracks()[0];
+      if (rawTrack && !reacquireHardware) {
+        try {
+          await rawTrack.applyConstraints({
+            noiseSuppression: Boolean(audioPrefs.noiseSuppression),
+            echoCancellation: Boolean(audioPrefs.echoCancellation),
+            autoGainControl: Boolean(audioPrefs.autoGainControl)
+          });
+          logNetEvent('MIC', `Filtros atualizados ao vivo: NS=${audioPrefs.noiseSuppression} EC=${audioPrefs.echoCancellation} AGC=${audioPrefs.autoGainControl} Clarity=${audioPrefs.voiceClarity}`);
+          return;
+        } catch (err) {
+          reacquireHardware = true;
+        }
+      }
+
+      if (reacquireHardware && (connectedVoiceChannelId || rawMicStream)) {
+        if (rawMicStream) {
+          rawMicStream.getTracks().forEach(t => t.stop());
+          rawMicStream = null;
+        }
+        if (localMicStream) {
+          localMicStream.getTracks().forEach(t => t.stop());
+          localMicStream = null;
+        }
+        const freshStream = await acquireMicrophone(true);
+        if (freshStream) {
+          const newAudioTrack = freshStream.getAudioTracks()[0];
+          if (newAudioTrack) {
+            Object.values(peerConnections).forEach(entry => {
+              const sender = entry.pc.getSenders().find(s => s.track && s.track.kind === 'audio' && s !== entry.screenAudioSender);
+              if (sender) {
+                sender.replaceTrack(newAudioTrack).catch(() => {});
+              }
+            });
+          }
+          if (micLoopbackAudioEl) {
+            micLoopbackAudioEl.srcObject = freshStream;
+            micLoopbackAudioEl.play().catch(() => {});
+          }
+        }
+      }
+    }
+
+    window.updateAudioPrefToggle = async (key, checked) => {
+      audioPrefs[key] = Boolean(checked);
+      const needsHardwareConstraint = ['noiseSuppression', 'echoCancellation', 'autoGainControl'].includes(key);
+      await applyAudioPrefsLive(false);
+      if (needsHardwareConstraint && micPreviewStream && !connectedVoiceChannelId) {
+        window.startAudioSettingsMeter(true);
+      }
+      showToast(checked ? '✅ Melhoria de áudio ativada' : '⚪ Melhoria de áudio desativada');
+    };
+
+    window.updateAudioPrefSlider = (key, val) => {
+      const num = Number(val);
+      audioPrefs[key] = num;
+      saveUserAudioPrefs();
+      syncMicPipelineNodes();
+      const lbl = document.getElementById(`lbl-audio-${key}`);
+      if (lbl) lbl.textContent = key === 'micGain' ? `${num}%` : `${num}`;
+      if (key === 'gateThreshold') {
+        const marker = document.getElementById('audio-gate-threshold-marker');
+        if (marker) marker.style.left = `${Math.min(98, Math.round(num * 2.2))}%`;
+      }
+    };
+
+    window.updateAudioPrefDevice = async (deviceId) => {
+      audioPrefs.deviceId = deviceId || 'default';
+      await applyAudioPrefsLive(true);
+      window.startAudioSettingsMeter(true);
+      showToast('🎙️ Microfone alterado!');
+    };
+
+    window.resetAudioPrefsDefault = async () => {
+      audioPrefs = { ...DEFAULT_AUDIO_PREFS };
+      await applyAudioPrefsLive(true);
+      window.openProfileModal('audio');
+      showToast('🔄 Configurações de áudio restauradas para o padrão recomendado!');
+    };
+
+    window.stopAudioSettingsPreview = () => {
+      if (micPreviewAnimFrame) {
+        cancelAnimationFrame(micPreviewAnimFrame);
+        micPreviewAnimFrame = null;
+      }
+      if (micLoopbackAudioEl) {
+        micLoopbackAudioEl.pause();
+        micLoopbackAudioEl.srcObject = null;
+        micLoopbackAudioEl = null;
+      }
+      if (micPreviewStream && micPreviewStream !== rawMicStream) {
+        micPreviewStream.getTracks().forEach(t => t.stop());
+      }
+      micPreviewStream = null;
+    };
+
+    window.toggleMicLoopbackTest = async () => {
+      const btn = document.getElementById('btn-mic-loopback');
+      if (micLoopbackAudioEl) {
+        micLoopbackAudioEl.pause();
+        micLoopbackAudioEl.srcObject = null;
+        micLoopbackAudioEl = null;
+        if (btn) {
+          btn.className = 'px-3 py-1.5 rounded bg-[#383a40] hover:bg-[#5865f2] text-white text-xs font-semibold cursor-pointer transition';
+          btn.textContent = '🎧 Ouvir Minha Voz';
+        }
+        return;
+      }
+
+      let streamToPlay = localMicStream;
+      if (!streamToPlay || !streamToPlay.getAudioTracks().some(t => t.readyState === 'live')) {
+        streamToPlay = await acquireMicrophone(true);
+      }
+      if (!streamToPlay) return;
+
+      micLoopbackAudioEl = new Audio();
+      micLoopbackAudioEl.srcObject = streamToPlay;
+      micLoopbackAudioEl.volume = 1.0;
+      micLoopbackAudioEl.play().catch(() => {});
+      if (btn) {
+        btn.className = 'px-3 py-1.5 rounded bg-[#23a55a] hover:bg-[#1a8245] text-white text-xs font-semibold cursor-pointer transition';
+        btn.textContent = '⏹️ Parar Retorno';
+      }
+      window.startAudioSettingsMeter(false);
+    };
+
+    window.startAudioSettingsMeter = async (forceReacquire = false) => {
+      if (micPreviewAnimFrame) {
+        cancelAnimationFrame(micPreviewAnimFrame);
+        micPreviewAnimFrame = null;
+      }
+      try {
+        let baseStream = rawMicStream;
+        if (!baseStream || !baseStream.getAudioTracks().some(t => t.readyState === 'live') || forceReacquire) {
+          if (micPreviewStream && micPreviewStream !== rawMicStream) {
+            micPreviewStream.getTracks().forEach(t => t.stop());
+          }
+          const constraints = {
+            echoCancellation: Boolean(audioPrefs.echoCancellation),
+            noiseSuppression: Boolean(audioPrefs.noiseSuppression),
+            autoGainControl: Boolean(audioPrefs.autoGainControl)
+          };
+          if (audioPrefs.deviceId && audioPrefs.deviceId !== 'default') {
+            constraints.deviceId = { ideal: audioPrefs.deviceId };
+          }
+          micPreviewStream = await navigator.mediaDevices.getUserMedia({ audio: constraints, video: false });
+          baseStream = micPreviewStream;
+        }
+
+        const devices = await navigator.mediaDevices.enumerateDevices();
+        const mics = devices.filter(d => d.kind === 'audioinput');
+        const sel = document.getElementById('audio-device-select');
+        if (sel && mics.length > 0) {
+          sel.innerHTML = `<option value="default">Padrão do Sistema</option>` + mics.map((m, i) => `
+            <option value="${escapeHtml(m.deviceId)}" ${audioPrefs.deviceId === m.deviceId ? 'selected' : ''}>${escapeHtml(m.label || `Microfone ${i + 1}`)}</option>
+          `).join('');
+        }
+
+        const ctx = ensureVadAudioCtx();
+        if (!ctx || !baseStream) return;
+        const src = ctx.createMediaStreamSource(baseStream);
+        const analyser = ctx.createAnalyser();
+        analyser.fftSize = 256;
+        src.connect(analyser);
+        const arr = new Uint8Array(analyser.frequencyBinCount);
+
+        const tick = () => {
+          const bar = document.getElementById('audio-settings-meter');
+          if (!bar) {
+            try { src.disconnect(); } catch (e) {}
+            return;
+          }
+          analyser.getByteFrequencyData(arr);
+          let sum = 0;
+          for (let i = 0; i < arr.length; i++) sum += arr[i];
+          const avg = sum / arr.length;
+          const pct = Math.min(100, Math.round(avg * 2.2));
+          bar.style.width = `${pct}%`;
+          const gated = audioPrefs.noiseGate && avg < (audioPrefs.gateThreshold || 14);
+          bar.style.backgroundColor = gated ? '#80848e' : '#23a55a';
+          micPreviewAnimFrame = requestAnimationFrame(tick);
+        };
+        tick();
+      } catch (e) {}
+    };
+
+    // =========================================================================
+    // VOLUME INDIVIDUAL POR PARTICIPANTE & DETECÇÃO REAL DE VOZ (VAD)
+    // =========================================================================
+    function getPeerVolume(rawUsername) {
+      const key = normUser(rawUsername);
+      const saved = peerVolumes[key];
+      return typeof saved === 'number' && !Number.isNaN(saved) ? Math.max(0, Math.min(100, saved)) : 100;
+    }
+
+    window.setPeerVolume = (rawPeerUsername, val, e) => {
+      if (e) e.stopPropagation();
+      const key = normUser(rawPeerUsername);
+      const vol = Math.max(0, Math.min(100, Number(val)));
+      peerVolumes[key] = vol;
+      try {
+        localStorage.setItem('fubascord_peer_volumes', JSON.stringify(peerVolumes));
+      } catch (err) {}
+
+      const audioEl = document.getElementById('remote-audio-' + key);
+      if (audioEl) {
+        audioEl.volume = vol / 100;
+        audioEl.muted = isDeafened || vol === 0;
+      }
+
+      document.querySelectorAll(`[data-peer-vol-label="${key}"]`).forEach(el => {
+        el.textContent = `${vol}%`;
+      });
+      document.querySelectorAll(`[data-peer-vol-icon="${key}"]`).forEach(el => {
+        el.textContent = vol === 0 ? '🔇' : (vol < 50 ? '🔉' : '🔊');
+      });
+      document.querySelectorAll(`[data-peer-vol-slider="${key}"]`).forEach(el => {
+        if (Number(el.value) !== vol) el.value = vol;
+      });
+    };
+
+    window.togglePeerLocalMute = (rawPeerUsername, e) => {
+      if (e) e.stopPropagation();
+      const key = normUser(rawPeerUsername);
+      const current = getPeerVolume(key);
+      window.setPeerVolume(key, current === 0 ? 100 : 0);
+    };
+
+    function ensureVadAudioCtx() {
+      if (!vadAudioCtx) {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (AudioCtx) vadAudioCtx = new AudioCtx();
+      }
+      if (vadAudioCtx && vadAudioCtx.state === 'suspended') {
+        vadAudioCtx.resume().catch(() => {});
+      }
+      return vadAudioCtx;
+    }
+
+    function registerVadStream(rawKey, stream) {
+      const key = normUser(rawKey);
+      if (!key || !stream || stream.getAudioTracks().length === 0) return;
+      unregisterVadStream(key);
+
+      try {
+        const ctx = ensureVadAudioCtx();
+        if (!ctx) return;
+        const source = ctx.createMediaStreamSource(stream);
+        const analyser = ctx.createAnalyser();
+        analyser.fftSize = 256;
+        analyser.smoothingTimeConstant = 0.45;
+        source.connect(analyser);
+        vadAnalysers[key] = {
+          source,
+          analyser,
+          data: new Uint8Array(analyser.frequencyBinCount),
+          lastSpokeAt: 0
+        };
+        startVadLoop();
+      } catch (err) {
+        console.warn('VAD init error:', err);
+      }
+    }
+
+    function unregisterVadStream(rawKey) {
+      const key = normUser(rawKey);
+      if (vadAnalysers[key]) {
+        try { vadAnalysers[key].source.disconnect(); } catch (e) {}
+        delete vadAnalysers[key];
+      }
+      if (speakingPeers[key]) {
+        speakingPeers[key] = false;
+        applySpeakingVisualsForUser(key, false);
+      }
+    }
+
+    function applySpeakingVisualsForUser(key, isSpeaking) {
+      document.querySelectorAll(`[data-speaking-avatar="${key}"]`).forEach(el => {
+        el.classList.toggle('speaking-ring', isSpeaking);
+      });
+      document.querySelectorAll(`[data-speaking-card="${key}"]`).forEach(el => {
+        el.classList.toggle('speaking-card', isSpeaking);
+        el.classList.toggle('border-[#2b2d31]', !isSpeaking);
+      });
+      if (currentUser && key === normUser(currentUser.username)) {
+        const meAv = document.getElementById('me-avatar');
+        if (meAv) meAv.classList.toggle('speaking-ring', isSpeaking);
+      }
+    }
+
+    function startVadLoop() {
+      if (vadLoopTimer) return;
+      vadLoopTimer = setInterval(() => {
+        const now = Date.now();
+        const me = currentUser ? normUser(currentUser.username) : '';
+
+        Object.entries(vadAnalysers).forEach(([key, entry]) => {
+          const isMe = key === me;
+          const peerMuted = isMe
+            ? (isMuted || isDeafened)
+            : Boolean(voiceStatesMap[key]?.isMuted);
+
+          let active = false;
+          if (!peerMuted && connectedVoiceChannelId) {
+            entry.analyser.getByteFrequencyData(entry.data);
+            let sum = 0;
+            for (let i = 0; i < entry.data.length; i++) sum += entry.data[i];
+            const avg = sum / entry.data.length;
+            const threshold = isMe ? (audioPrefs.noiseGate ? Number(audioPrefs.gateThreshold || 14) : 12) : 12;
+            if (avg > threshold) {
+              entry.lastSpokeAt = now;
+              active = true;
+            } else if (now - entry.lastSpokeAt < 260) {
+              active = true;
+            }
+
+            if (isMe && micPipeline) {
+              const targetGate = (!audioPrefs.noiseGate || active) ? 1.0 : 0.0;
+              micPipeline.gateGain.gain.setTargetAtTime(targetGate, micPipeline.ctx.currentTime, active ? 0.012 : 0.06);
+            }
+          } else if (isMe && micPipeline && audioPrefs.noiseGate) {
+            micPipeline.gateGain.gain.setTargetAtTime(0.0, micPipeline.ctx.currentTime, 0.04);
+          }
+
+          if (Boolean(speakingPeers[key]) !== active) {
+            speakingPeers[key] = active;
+            applySpeakingVisualsForUser(key, active);
+          }
+        });
+      }, 90);
+    }
+
+    function stopVadLoop() {
+      if (vadLoopTimer) {
+        clearInterval(vadLoopTimer);
+        vadLoopTimer = null;
+      }
+      Object.keys(vadAnalysers).forEach(k => unregisterVadStream(k));
+      vadAnalysers = {};
+      speakingPeers = {};
+    }
+
+    function logNetEvent(cat, msg) {
+      const now = new Date();
+      const t = now.toTimeString().split(' ')[0] + '.' + String(now.getMilliseconds()).padStart(3, '0');
+      netEventLogs.push({ t, cat, msg });
+      if (netEventLogs.length > 80) netEventLogs.shift();
+    }
+
+    function copyTextSafe(text) {
+      try {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        document.body.removeChild(ta);
+        return true;
+      } catch (e) {
+        if (navigator.clipboard?.writeText) {
+          navigator.clipboard.writeText(text).catch(() => {});
+          return true;
+        }
+        return false;
+      }
+    }
+
+    // Sem exclusão automática de outros usuários por diferença de relógio do Windows
     function rebuildActiveVoiceStates() {
       const filtered = {};
       Object.entries(rawVoiceStates).forEach(([key, state]) => {
@@ -564,7 +1082,7 @@
 
         updateDoc(docPath('users', me), { status: currentUser.status || 'online', lastSeen: now }).catch(() => {});
 
-        if (connectedVoiceChannelId) {
+        if (connectedVoiceChannelId && !isJoiningVoice) {
           setDoc(docPath('voiceStates', me), {
             username: me,
             name: currentUser.name,
@@ -710,19 +1228,25 @@
           if (videoSender) {
             try {
               const params = videoSender.getParameters();
-              if (!params.encodings) params.encodings = [{}];
+              if (!params.encodings || params.encodings.length === 0) params.encodings = [{}];
+              const peerCount = Math.max(1, peerIds.length);
+              params.degradationPreference = 'maintain-framerate';
+
               if (maxRtt > 180) {
-                params.encodings[0].maxBitrate = 650000;
-                params.encodings[0].maxFramerate = 15;
-                netStats.qualityMode = 'Anti-Lag (480p · 15fps)';
-              } else if (maxRtt > 95) {
-                params.encodings[0].maxBitrate = 1400000;
+                params.encodings[0].maxBitrate = Math.round(900000 / Math.min(peerCount, 2));
+                params.encodings[0].maxFramerate = 24;
+                params.encodings[0].scaleResolutionDownBy = 1.5;
+                netStats.qualityMode = 'Anti-Lag (480p · 24fps)';
+              } else if (maxRtt > 110 || peerCount >= 3) {
+                params.encodings[0].maxBitrate = 1500000;
                 params.encodings[0].maxFramerate = 30;
-                netStats.qualityMode = 'Equilibrado (720p · 30fps)';
+                params.encodings[0].scaleResolutionDownBy = 1.0;
+                netStats.qualityMode = 'Jogos Fluido (720p · 30fps)';
               } else {
-                params.encodings[0].maxBitrate = 3000000;
-                params.encodings[0].maxFramerate = 60;
-                netStats.qualityMode = 'HD Fluido (1080p · 60fps)';
+                params.encodings[0].maxBitrate = 2500000;
+                params.encodings[0].maxFramerate = 30;
+                params.encodings[0].scaleResolutionDownBy = 1.0;
+                netStats.qualityMode = 'HD Fluido (720p · 30fps)';
               }
               await videoSender.setParameters(params);
             } catch (e) {}
@@ -749,151 +1273,17 @@
     }
 
     // =========================================================================
-    // TESTADOR DE CONEXÃO ENTRE MEMBROS & REPORTADOR DE PROBLEMAS
+    // TESTADOR DE CONEXÃO P2P & REPORTADOR DE PROBLEMAS
     // =========================================================================
-    async function collectPeerSnapshot(peerUsername) {
-      const entry = peerConnections[peerUsername];
-      const vState = voiceStatesMap[peerUsername];
-      const uInfo = usersMap[peerUsername];
-      const displayName = vState?.name || uInfo?.name || peerUsername;
-
-      if (!entry || !entry.pc) {
-        return {
-          username: peerUsername,
-          name: displayName,
-          hasPc: false,
-          connectionState: 'sem-conexao',
-          iceConnectionState: 'sem-conexao',
-          iceGatheringState: 'n/a',
-          signalingState: 'n/a',
-          route: null,
-          audioIn: null,
-          audioOut: null,
-          videoIn: null,
-          videoOut: null,
-          remoteTracks: { audio: 0, video: 0 },
-          diagnosis: 'Nenhuma conexão WebRTC iniciada com este membro.'
-        };
-      }
-
-      const pc = entry.pc;
-      const snap = {
-        username: peerUsername,
-        name: displayName,
-        hasPc: true,
-        connectionState: pc.connectionState || 'unknown',
-        iceConnectionState: pc.iceConnectionState || 'unknown',
-        iceGatheringState: pc.iceGatheringState || 'unknown',
-        signalingState: pc.signalingState || 'unknown',
-        route: null,
-        audioIn: null,
-        audioOut: null,
-        videoIn: null,
-        videoOut: null,
-        remoteTracks: {
-          audio: remoteStreams[peerUsername]?.audio?.getAudioTracks().map(t => `${t.readyState}${t.muted ? '(muted)' : ''}`) || [],
-          video: remoteStreams[peerUsername]?.screen?.getVideoTracks().map(t => `${t.readyState}${t.muted ? '(muted)' : ''}`) || []
-        },
-        diagnosis: ''
+    async function runIceProbe() {
+      const result = {
+        host: false,
+        srflx: false,
+        relay: false,
+        relayIps: [],
+        errors: [],
+        testedAt: new Date().toLocaleTimeString('pt-BR')
       };
-
-      try {
-        const stats = await pc.getStats();
-        const localCands = {};
-        const remoteCands = {};
-        let selectedPair = null;
-
-        stats.forEach(r => {
-          if (r.type === 'local-candidate') localCands[r.id] = r;
-          if (r.type === 'remote-candidate') remoteCands[r.id] = r;
-        });
-
-        stats.forEach(r => {
-          if (r.type === 'transport' && r.selectedCandidatePairId) {
-            selectedPair = stats.get(r.selectedCandidatePairId);
-          }
-          if (!selectedPair && r.type === 'candidate-pair' && (r.nominated || r.state === 'succeeded')) {
-            selectedPair = r;
-          }
-          if (r.type === 'inbound-rtp' && r.kind === 'audio') {
-            snap.audioIn = {
-              bytes: r.bytesReceived || 0,
-              packets: r.packetsReceived || 0,
-              lost: r.packetsLost || 0,
-              jitterMs: r.jitter ? Number((r.jitter * 1000).toFixed(1)) : 0
-            };
-          }
-          if (r.type === 'outbound-rtp' && r.kind === 'audio') {
-            snap.audioOut = {
-              bytes: r.bytesSent || 0,
-              packets: r.packetsSent || 0
-            };
-          }
-          if (r.type === 'inbound-rtp' && r.kind === 'video') {
-            snap.videoIn = {
-              bytes: r.bytesReceived || 0,
-              framesDecoded: r.framesDecoded || 0,
-              framesDropped: r.framesDropped || 0,
-              width: r.frameWidth || 0,
-              height: r.frameHeight || 0,
-              fps: r.framesPerSecond ? Math.round(r.framesPerSecond) : 0,
-              lost: r.packetsLost || 0
-            };
-          }
-          if (r.type === 'outbound-rtp' && r.kind === 'video') {
-            snap.videoOut = {
-              bytes: r.bytesSent || 0,
-              framesEncoded: r.framesEncoded || 0,
-              width: r.frameWidth || 0,
-              height: r.frameHeight || 0,
-              fps: r.framesPerSecond ? Math.round(r.framesPerSecond) : 0,
-              limitation: r.qualityLimitationReason || 'none'
-            };
-          }
-        });
-
-        if (selectedPair) {
-          const lc = localCands[selectedPair.localCandidateId];
-          const rc = remoteCands[selectedPair.remoteCandidateId];
-          snap.route = {
-            state: selectedPair.state,
-            rttMs: selectedPair.currentRoundTripTime != null ? Math.round(selectedPair.currentRoundTripTime * 1000) : null,
-            localType: lc ? `${lc.candidateType}/${lc.protocol}` : 'desconhecido',
-            remoteType: rc ? `${rc.candidateType}/${rc.protocol}` : 'desconhecido',
-            relayUsed: (lc?.candidateType === 'relay' || rc?.candidateType === 'relay')
-          };
-        }
-      } catch (e) {
-        snap.diagnosis = 'Erro ao ler getStats(): ' + e.message;
-      }
-
-      if (!snap.diagnosis) {
-        if (snap.iceConnectionState === 'failed' || snap.connectionState === 'failed') {
-          snap.diagnosis = 'FALHA ICE/NAT: Os dois navegadores não conseguiram abrir túnel de mídia (provável bloqueio de firewall/porta ou TURN indisponível).';
-        } else if (snap.iceConnectionState === 'checking' || snap.connectionState === 'connecting') {
-          snap.diagnosis = 'NEGOCIANDO: Tentando fechar conexão direta ou via TURN São Paulo...';
-        } else if (snap.iceConnectionState === 'disconnected') {
-          snap.diagnosis = 'INSTÁVEL: Conexão caiu temporariamente e está tentando reconectar.';
-        } else if (snap.iceConnectionState === 'connected' || snap.iceConnectionState === 'completed') {
-          if (vState?.isStreaming && watchingStreamId === peerUsername && (!snap.videoIn || snap.videoIn.framesDecoded === 0)) {
-            snap.diagnosis = 'TELA PRETA DETECTADA: Conexão de voz OK, mas 0 quadros de vídeo recebidos/decodificados deste membro.';
-          } else if (snap.audioIn && snap.audioIn.bytes === 0) {
-            snap.diagnosis = 'CONECTADO SEM ÁUDIO RECEBIDO: Túnel aberto, mas 0 bytes de áudio chegando (outro membro pode estar mutado ou sem microfone).';
-          } else {
-            snap.diagnosis = snap.route?.relayUsed
-              ? 'OK (Via Servidor TURN São Paulo 129.148.57.27).'
-              : 'OK (Conexão P2P Direta de baixa latência).';
-          }
-        } else {
-          snap.diagnosis = `Estado atual: ICE=${snap.iceConnectionState}, Sinalização=${snap.signalingState}.`;
-        }
-      }
-
-      return snap;
-    }
-
-    async function runQuickIceProbe() {
-      const result = { host: false, srflx: false, relay: false, relayIps: [], errors: [] };
       try {
         const pc = new RTCPeerConnection(RTC_CONFIG);
         pc.createDataChannel('probe');
@@ -904,64 +1294,143 @@
             if (c.includes('typ srflx')) result.srflx = true;
             if (c.includes('typ relay')) {
               result.relay = true;
-              const parts = c.split(' ');
-              if (parts[4] && !result.relayIps.includes(parts[4])) result.relayIps.push(parts[4]);
+              const match = c.match(/(\d+\.\d+\.\d+\.\d+)/);
+              if (match && !result.relayIps.includes(match[1])) {
+                result.relayIps.push(match[1]);
+              }
             }
           }
         };
         pc.onicecandidateerror = (ev) => {
-          result.errors.push(`${ev.errorCode || ''} ${ev.errorText || ''} (${ev.url || ''})`.trim());
+          if (ev.errorCode) {
+            result.errors.push(`${ev.errorCode} ${ev.errorText || ''} (${ev.url || ''})`);
+          }
         };
         const offer = await pc.createOffer();
         await pc.setLocalDescription(offer);
-        await new Promise(r => setTimeout(r, 2400));
+        await new Promise(r => setTimeout(r, 2600));
         pc.close();
-      } catch (e) {
-        result.errors.push(e.message);
+      } catch (err) {
+        result.errors.push(err.message);
       }
-      lastIceProbeSummary = { ...result, testedAt: new Date().toLocaleTimeString('pt-BR') };
-      logNetEvent('PROBE', `ICE Probe concluído: host=${result.host} srflx=${result.srflx} relay=${result.relay}`, result.errors.length ? result.errors.join('; ') : null);
-      return lastIceProbeSummary;
+      lastIceProbe = result;
+      logNetEvent('PROBE', `ICE Probe concluído: host=${result.host} srflx=${result.srflx} relay=${result.relay} (${result.relayIps.join(', ')})`);
+      return result;
     }
 
-    async function buildFullDiagnosticReport(userNote = '') {
-      const me = currentUser ? normUser(currentUser.username) : 'deslogado';
-      const roomPeers = connectedVoiceChannelId
-        ? Object.values(voiceStatesMap).filter(v => v.channelId === connectedVoiceChannelId && normUser(v.username) !== me)
-        : [];
+    async function collectPeerDiagnostics() {
+      const me = currentUser ? normUser(currentUser.username) : '';
+      const occupants = Object.values(voiceStatesMap).filter(v => v.channelId === connectedVoiceChannelId && normUser(v.username) !== me);
+      const allPeerKeys = Array.from(new Set([...occupants.map(o => normUser(o.username)), ...Object.keys(peerConnections)]));
+      const list = [];
 
-      const peerIds = Array.from(new Set([
-        ...roomPeers.map(p => normUser(p.username)),
-        ...Object.keys(peerConnections)
-      ]));
+      for (const peerKey of allPeerKeys) {
+        const entry = peerConnections[peerKey];
+        const pc = entry?.pc;
+        const vState = voiceStatesMap[peerKey];
+        const info = {
+          username: peerKey,
+          name: vState?.name || usersMap[peerKey]?.name || peerKey,
+          hasPc: Boolean(pc),
+          connectionState: pc?.connectionState || 'none',
+          iceConnectionState: pc?.iceConnectionState || 'none',
+          iceGatheringState: pc?.iceGatheringState || 'none',
+          signalingState: pc?.signalingState || 'none',
+          route: null,
+          audioIn: null,
+          audioOut: null,
+          videoIn: null,
+          videoOut: null,
+          remoteTracks: {
+            audio: (remoteStreams[peerKey]?.audio?.getAudioTracks() || []).map(t => `${t.readyState}${t.muted ? '(muted)' : ''}`),
+            video: (remoteStreams[peerKey]?.screen?.getVideoTracks() || []).map(t => `${t.readyState}${t.muted ? '(muted)' : ''}`)
+          },
+          diagnosis: ''
+        };
 
-      const peersReport = [];
-      for (const pid of peerIds) {
-        peersReport.push(await collectPeerSnapshot(pid));
+        if (pc) {
+          try {
+            const stats = await pc.getStats();
+            const candidates = {};
+            stats.forEach(r => {
+              if (r.type === 'local-candidate' || r.type === 'remote-candidate') {
+                candidates[r.id] = r;
+              }
+            });
+            stats.forEach(r => {
+              if (r.type === 'candidate-pair' && (r.nominated || r.state === 'succeeded')) {
+                const lc = candidates[r.localCandidateId];
+                const rc = candidates[r.remoteCandidateId];
+                if (lc && rc) {
+                  info.route = {
+                    localType: lc.candidateType,
+                    remoteType: rc.candidateType,
+                    protocol: lc.protocol,
+                    rttMs: r.currentRoundTripTime ? Math.round(r.currentRoundTripTime * 1000) : null,
+                    usingRelay: lc.candidateType === 'relay' || rc.candidateType === 'relay'
+                  };
+                }
+              }
+              if (r.type === 'inbound-rtp' && r.kind === 'audio') {
+                info.audioIn = { bytes: r.bytesReceived || 0, packets: r.packetsReceived || 0, lost: r.packetsLost || 0 };
+              }
+              if (r.type === 'outbound-rtp' && r.kind === 'audio') {
+                info.audioOut = { bytes: r.bytesSent || 0, packets: r.packetsSent || 0 };
+              }
+              if (r.type === 'inbound-rtp' && r.kind === 'video') {
+                info.videoIn = { bytes: r.bytesReceived || 0, framesDecoded: r.framesDecoded || 0, width: r.frameWidth || 0, height: r.frameHeight || 0 };
+              }
+              if (r.type === 'outbound-rtp' && r.kind === 'video') {
+                info.videoOut = { bytes: r.bytesSent || 0, framesEncoded: r.framesEncoded || 0 };
+              }
+            });
+          } catch (e) {}
+        }
+
+        if (!pc) {
+          info.diagnosis = 'SEM CONEXÃO P2P: Aguardando negociação ou clique em Reconectar.';
+        } else if (info.connectionState === 'failed' || info.iceConnectionState === 'failed') {
+          info.diagnosis = 'FALHA ICE/NAT: Roteador/Firewall bloqueou rota direta e TURN falhou.';
+        } else if (info.connectionState === 'connected' || info.iceConnectionState === 'connected' || info.iceConnectionState === 'completed') {
+          const via = info.route?.usingRelay ? 'TURN Relay' : 'P2P Direto';
+          if (info.audioIn && info.audioIn.bytes > 0) {
+            info.diagnosis = `OK (${via}${info.route?.rttMs ? ` · ${info.route.rttMs}ms` : ''}) — Recebendo áudio normalmente.`;
+          } else {
+            info.diagnosis = `CONECTADO (${via}), mas 0 bytes de áudio recebidos (amigo mutado ou sem microfone).`;
+          }
+        } else {
+          info.diagnosis = 'NEGOCIANDO: Tentando fechar conexão direta ou via TURN São Paulo...';
+        }
+        list.push(info);
       }
+      return list;
+    }
 
+    async function buildFullDiagnosticReport() {
+      const peers = await collectPeerDiagnostics();
       const stageVid = document.getElementById('stage-video');
-      const reportObj = {
+      const descEl = document.getElementById('report-problem-desc');
+      return {
         app: 'FubasCord Diagnostic Report',
         generatedAt: new Date().toISOString(),
         localTime: new Date().toLocaleString('pt-BR'),
-        problemDescription: userNote || '(não informada)',
+        problemDescription: descEl ? descEl.value.trim() : '',
         environment: {
           url: window.location.href,
           isSecureContext: window.isSecureContext,
           userAgent: navigator.userAgent,
           onLine: navigator.onLine
         },
-        me: {
-          username: me,
+        me: currentUser ? {
+          username: normUser(currentUser.username),
           connectedVoiceChannelId,
           voiceViewMode,
           isMuted,
           isDeafened,
           isSharingScreen,
           watchingStreamId,
-          localMicTracks: localMicStream ? localMicStream.getAudioTracks().map(t => ({ label: t.label, state: t.readyState, enabled: t.enabled, muted: t.muted })) : [],
-          localScreenTracks: localScreenStream ? localScreenStream.getTracks().map(t => ({ kind: t.kind, state: t.readyState, enabled: t.enabled, settings: t.getSettings ? { w: t.getSettings().width, h: t.getSettings().height, fps: t.getSettings().frameRate } : null })) : [],
+          localMicTracks: (localMicStream?.getAudioTracks() || []).map(t => ({ label: t.label, state: t.readyState, enabled: t.enabled, muted: t.muted })),
+          localScreenTracks: (localScreenStream?.getTracks() || []).map(t => ({ kind: t.kind, label: t.label, state: t.readyState, enabled: t.enabled })),
           stageVideoState: stageVid ? {
             hasSrcObject: Boolean(stageVid.srcObject),
             readyState: stageVid.readyState,
@@ -970,183 +1439,112 @@
             videoWidth: stageVid.videoWidth,
             videoHeight: stageVid.videoHeight
           } : null
-        },
+        } : null,
         iceServersConfigured: RTC_CONFIG.iceServers.map(s => s.urls),
-        lastIceProbe: lastIceProbeSummary,
+        lastIceProbe,
         roomOccupants: Object.values(voiceStatesMap)
-          .filter(v => !connectedVoiceChannelId || v.channelId === connectedVoiceChannelId)
+          .filter(v => v.channelId === connectedVoiceChannelId)
           .map(v => ({ user: v.username, channel: v.channelId, muted: v.isMuted, streaming: v.isStreaming })),
-        peers: peersReport,
-        recentEvents: diagEventLog.slice(-50)
+        peers,
+        recentEvents: netEventLogs.slice(-50)
       };
-
-      return JSON.stringify(reportObj, null, 2);
     }
 
-    async function renderPeerReportContent() {
-      const container = document.getElementById('peer-report-dynamic');
+    window.reconnectSinglePeer = async (peerUsername) => {
+      const target = normUser(peerUsername);
+      if (!target || !connectedVoiceChannelId) return;
+      logNetEvent('ACTION', `Reconexão manual solicitada com @${target}`);
+      destroyPeerEntry(target);
+      ensurePeerEntry(target);
+      showToast(`🔄 Reconectando com @${target}...`);
+      setTimeout(() => window.refreshPeerReportView(), 400);
+    };
+
+    window.triggerIceProbeInModal = async () => {
+      const badge = document.getElementById('probe-status-text');
+      if (badge) badge.textContent = 'Testando STUN e TURN Oracle SP (129.148.57.27)...';
+      await runIceProbe();
+      window.refreshPeerReportView();
+      showToast('Teste de servidor TURN concluído!');
+    };
+
+    window.refreshPeerReportView = async () => {
+      const container = document.getElementById('peer-report-list');
+      const probeEl = document.getElementById('probe-status-text');
+      const logsEl = document.getElementById('peer-report-logs');
       if (!container) return;
 
-      const me = currentUser ? normUser(currentUser.username) : '';
-      const roomPeers = connectedVoiceChannelId
-        ? Object.values(voiceStatesMap).filter(v => v.channelId === connectedVoiceChannelId && normUser(v.username) !== me)
-        : [];
-      const peerIds = Array.from(new Set([
-        ...roomPeers.map(p => normUser(p.username)),
-        ...Object.keys(peerConnections)
-      ]));
+      if (probeEl) {
+        if (!lastIceProbe) {
+          probeEl.innerHTML = '<span class="text-[#949ba4]">Ainda não testado — clique em ⚡ Testar TURN</span>';
+        } else {
+          const hasOracle = lastIceProbe.relayIps.includes('129.148.57.27');
+          const relayBadge = lastIceProbe.relay
+            ? `<span class="text-[#23a55a] font-bold">TURN=${hasOracle ? 'Oracle SP OK (129.148.57.27)' : `OK (${lastIceProbe.relayIps.join(', ')})`}</span>`
+            : '<span class="text-[#f23f43] font-bold">TURN=FALHOU (relay=false)</span>';
+          probeEl.innerHTML = `STUN=${lastIceProbe.srflx ? '<span class="text-[#23a55a] font-bold">OK</span>' : '<span class="text-[#f23f43] font-bold">FALHOU</span>'} · ${relayBadge} <span class="text-[#949ba4]">(${lastIceProbe.testedAt})</span>`;
+        }
+      }
 
-      let peersHtml = '';
-      if (!connectedVoiceChannelId) {
-        peersHtml = `
-          <div class="bg-[#232428] border border-[#35373c] rounded-lg p-3.5 text-center">
-            <p class="text-xs font-semibold text-white">Você não está em uma sala de voz agora</p>
-            <p class="text-[11px] text-[#949ba4] mt-1">Entre em uma sala de voz com seus amigos para inspecionar a conexão ponto a ponto de cada membro, ou rode o teste de servidor TURN abaixo.</p>
-          </div>
-        `;
-      } else if (peerIds.length === 0) {
-        peersHtml = `
-          <div class="bg-[#232428] border border-[#35373c] rounded-lg p-3.5 text-center">
-            <p class="text-xs font-semibold text-white">Aguardando outros membros na sala</p>
-            <p class="text-[11px] text-[#949ba4] mt-1">Assim que um amigo entrar nesta sala de voz, o status da conexão dele aparecerá aqui em tempo real.</p>
+      const peers = await collectPeerDiagnostics();
+      if (peers.length === 0) {
+        container.innerHTML = `
+          <div class="bg-[#1e1f22] rounded-lg p-4 text-center text-xs text-[#949ba4]">
+            ${connectedVoiceChannelId ? 'Nenhum outro membro conectado nesta sala de voz no momento.' : 'Entre em uma sala de voz para inspecionar a conexão P2P com seus amigos.'}
           </div>
         `;
       } else {
-        const cards = [];
-        for (const pid of peerIds) {
-          const s = await collectPeerSnapshot(pid);
-          const isOk = s.iceConnectionState === 'connected' || s.iceConnectionState === 'completed';
-          const isWarn = s.iceConnectionState === 'checking' || s.iceConnectionState === 'connecting' || s.iceConnectionState === 'disconnected';
-          const badgeClass = isOk
-            ? 'bg-[#23a55a]/20 text-[#23a55a]'
-            : (isWarn ? 'bg-[#f0b232]/20 text-[#f0b232]' : 'bg-[#f23f43]/20 text-[#f23f43]');
-
-          const routeText = s.route
-            ? `${s.route.relayUsed ? '🟠 TURN Oracle SP' : '🟢 P2P Direto'} (${s.route.localType} ↔ ${s.route.remoteType})${s.route.rttMs != null ? ` · ${s.route.rttMs}ms` : ''}`
-            : 'Sem rota ativa ainda';
-
-          const audioText = s.audioIn
-            ? `Recebido: ${(s.audioIn.bytes / 1024).toFixed(1)} KB (perda: ${s.audioIn.lost}, jitter: ${s.audioIn.jitterMs}ms)`
-            : 'Nenhum áudio recebido';
-
-          const videoText = s.videoIn
-            ? `Recebido: ${s.videoIn.width}x${s.videoIn.height} @ ${s.videoIn.fps}fps (${s.videoIn.framesDecoded} quadros, ${s.videoIn.framesDropped} perdidos)`
-            : (s.videoOut
-                ? `Enviando: ${s.videoOut.width}x${s.videoOut.height} @ ${s.videoOut.fps}fps (limite: ${s.videoOut.limitation})`
-                : 'Sem vídeo ativo');
-
-          cards.push(`
-            <div class="bg-[#232428] border border-[#35373c] rounded-lg p-3 space-y-2">
+        container.innerHTML = peers.map(p => {
+          const isOk = p.connectionState === 'connected' || p.iceConnectionState === 'connected' || p.iceConnectionState === 'completed';
+          const isFail = p.connectionState === 'failed' || p.iceConnectionState === 'failed';
+          const stateColor = isOk ? 'text-[#23a55a]' : (isFail ? 'text-[#f23f43]' : 'text-[#f0b232]');
+          return `
+            <div class="bg-[#1e1f22] border border-[#35373c] rounded-lg p-3 space-y-1.5">
               <div class="flex items-center justify-between gap-2">
                 <div class="min-w-0">
-                  <p class="text-xs font-bold text-white truncate">${escapeHtml(s.name)} <span class="text-[#949ba4] font-normal">@${escapeHtml(s.username)}</span></p>
-                  <p class="text-[10px] text-[#949ba4] font-mono">ICE: ${s.iceConnectionState} · Conn: ${s.connectionState} · Sig: ${s.signalingState}</p>
+                  <span class="text-xs font-bold text-white">${escapeHtml(p.name)}</span>
+                  <span class="text-[11px] text-[#949ba4] ml-1">@${escapeHtml(p.username)}</span>
                 </div>
                 <div class="flex items-center gap-1.5 shrink-0">
-                  <span class="px-2 py-0.5 rounded text-[10px] font-bold uppercase ${badgeClass}">${s.iceConnectionState}</span>
-                  <button type="button" onclick="forceReconnectPeer('${s.username}')" title="Recriar conexão com este membro" class="px-2 py-1 rounded bg-[#383a40] hover:bg-[#5865f2] text-white text-[10px] font-semibold cursor-pointer transition">🔄 Reconectar</button>
+                  <span class="text-[11px] font-mono font-bold ${stateColor}">${p.connectionState} / ${p.iceConnectionState}</span>
+                  <button type="button" onclick="reconnectSinglePeer('${p.username}')" class="px-2 py-0.5 rounded bg-[#5865f2] hover:bg-[#4752c4] text-white text-[10px] font-semibold cursor-pointer">🔄 Reconectar</button>
                 </div>
               </div>
-              <div class="text-[11px] space-y-1 bg-[#1e1f22] rounded p-2 font-mono text-[#dbdee1]">
-                <div><span class="text-[#949ba4]">Rota:</span> ${escapeHtml(routeText)}</div>
-                <div><span class="text-[#949ba4]">Áudio:</span> ${escapeHtml(audioText)}</div>
-                <div><span class="text-[#949ba4]">Vídeo:</span> ${escapeHtml(videoText)}</div>
+              <p class="text-[11px] text-[#dbdee1]">${escapeHtml(p.diagnosis)}</p>
+              <div class="flex flex-wrap gap-2 text-[10px] text-[#949ba4] font-mono">
+                <span>Rota: ${p.route ? `${p.route.localType}↔${p.route.remoteType} (${p.route.protocol})` : 'nenhuma'}</span>
+                <span>Áudio IN: ${p.audioIn ? `${p.audioIn.bytes}B` : '0B'}</span>
+                <span>Vídeo IN: ${p.videoIn ? `${p.videoIn.framesDecoded}f (${p.videoIn.width}x${p.videoIn.height})` : '0f'}</span>
               </div>
-              <p class="text-[11px] ${s.diagnosis.includes('FALHA') || s.diagnosis.includes('TELA PRETA') ? 'text-[#f23f43] font-semibold' : 'text-[#b5bac1]'}">${escapeHtml(s.diagnosis)}</p>
             </div>
-          `);
-        }
-        peersHtml = cards.join('');
+          `;
+        }).join('');
       }
 
-      const probeText = lastIceProbeSummary
-        ? `Último teste (${lastIceProbeSummary.testedAt}): Host=${lastIceProbeSummary.host ? 'OK' : 'Não'} · STUN=${lastIceProbeSummary.srflx ? 'OK' : 'Não'} · TURN Oracle=${lastIceProbeSummary.relay ? 'OK (' + lastIceProbeSummary.relayIps.join(', ') + ')' : 'BLOQUEADO/FALHOU'}${lastIceProbeSummary.errors.length ? ' · Erros: ' + lastIceProbeSummary.errors.length : ''}`
-        : 'Clique em "Testar TURN Agora" para verificar se seu roteador alcança o servidor de São Paulo.';
-
-      const logsPreview = diagEventLog.slice(-12).reverse().map(l =>
-        `<div class="text-[10px] font-mono text-[#b5bac1] truncate"><span class="text-[#80848e]">${l.t}</span> <span class="text-[#949cf7]">[${l.cat}]</span> ${escapeHtml(l.msg)}</div>`
-      ).join('') || '<div class="text-[10px] text-[#80848e]">Nenhum evento registrado ainda.</div>';
-
-      container.innerHTML = `
-        <div class="space-y-2">
-          <div class="flex items-center justify-between">
-            <span class="text-[11px] font-bold uppercase text-[#949ba4]">Conexão com cada membro na sala (${peerIds.length})</span>
-            <span class="text-[10px] text-[#23a55a]">● Atualização ao vivo (2s)</span>
-          </div>
-          ${peersHtml}
-        </div>
-
-        <div class="bg-[#232428] border border-[#35373c] rounded-lg p-3 flex items-center justify-between gap-2">
-          <div class="min-w-0">
-            <p class="text-[11px] font-bold text-white">Teste do Servidor TURN (Oracle São Paulo)</p>
-            <p class="text-[10px] text-[#949ba4] mt-0.5 break-words">${escapeHtml(probeText)}</p>
-          </div>
-          <button type="button" onclick="triggerInlineIceProbe()" class="px-2.5 py-1.5 rounded bg-[#5865f2] hover:bg-[#4752c4] text-white text-[11px] font-semibold cursor-pointer shrink-0 transition">⚡ Testar TURN</button>
-        </div>
-
-        <div class="bg-[#1e1f22] border border-[#2b2d31] rounded-lg p-2.5 space-y-1">
-          <p class="text-[10px] font-bold uppercase text-[#949ba4]">Últimos eventos de rede (${diagEventLog.length} salvos)</p>
-          <div class="max-h-28 overflow-y-auto space-y-0.5">${logsPreview}</div>
-        </div>
-      `;
-    }
-
-    window.triggerInlineIceProbe = async () => {
-      showToast('Testando servidor STUN/TURN...');
-      await runQuickIceProbe();
-      await renderPeerReportContent();
-      showToast(lastIceProbeSummary?.relay ? '✅ Servidor TURN de São Paulo respondeu!' : '⚠️ TURN não respondeu neste teste.');
-    };
-
-    window.forceReconnectPeer = async (rawPeer) => {
-      const peer = normUser(rawPeer);
-      if (!peer || !currentUser || !connectedVoiceChannelId) return;
-      logNetEvent('ACTION', `Reconexão manual solicitada com @${peer}`);
-      destroyPeerEntry(peer);
-      ensurePeerEntry(peer);
-      if (isCloudReady) {
-        await addDoc(colPath('webrtcSignals'), {
-          from: normUser(currentUser.username),
-          to: peer,
-          type: 'request-stream',
-          timestamp: Date.now()
-        }).catch(() => {});
+      if (logsEl) {
+        logsEl.textContent = netEventLogs.slice(-15).map(l => `[${l.t}] [${l.cat}] ${l.msg}`).join('\n') || 'Sem eventos registrados ainda.';
       }
-      showToast(`🔄 Reconectando com @${peer}...`);
-      renderPeerReportContent();
     };
 
     window.copyDiagnosticReport = async () => {
-      const note = document.getElementById('report-problem-note')?.value?.trim() || '';
-      if (!lastIceProbeSummary) {
-        await runQuickIceProbe();
-      }
-      const reportText = await buildFullDiagnosticReport(note);
-      try {
-        await navigator.clipboard.writeText(reportText);
-        showToast('📋 Relatório técnico copiado! Cole no chat para análise.');
-      } catch (e) {
-        window.downloadDiagnosticReport();
-      }
+      if (!lastIceProbe) await runIceProbe();
+      const report = await buildFullDiagnosticReport();
+      const json = JSON.stringify(report, null, 2);
+      copyTextSafe(json);
+      showToast('📋 Relatório técnico copiado! Cole no chat para análise.');
     };
 
     window.downloadDiagnosticReport = async () => {
-      const note = document.getElementById('report-problem-note')?.value?.trim() || '';
-      if (!lastIceProbeSummary) {
-        await runQuickIceProbe();
-      }
-      const reportText = await buildFullDiagnosticReport(note);
-      const blob = new Blob([reportText], { type: 'application/json;charset=utf-8' });
+      if (!lastIceProbe) await runIceProbe();
+      const report = await buildFullDiagnosticReport();
+      const blob = new Blob([JSON.stringify(report, null, 2)], { type: 'application/json' });
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
-      const uname = currentUser ? normUser(currentUser.username) : 'membro';
       a.href = url;
-      a.download = `fubascord-relatorio-${uname}-${Date.now()}.json`;
-      document.body.appendChild(a);
+      a.download = `fubascord-report-${Date.now()}.json`;
       a.click();
-      a.remove();
       URL.revokeObjectURL(url);
-      showToast('⬇️ Relatório baixado! Envie o arquivo para análise.');
+      showToast('⬇️ Relatório .json baixado!');
     };
 
     window.openPeerReportModal = () => {
@@ -1154,38 +1552,47 @@
         <div class="p-5 space-y-3.5 max-h-[90vh] overflow-y-auto">
           <div class="flex items-center justify-between">
             <div>
-              <h3 class="text-lg font-bold text-white">🛠️ Testador de Conexão & Reportador</h3>
-              <p class="text-xs text-[#949ba4]">Veja o status real com cada membro e gere um relatório técnico</p>
+              <h3 class="text-lg font-bold text-white">🛠️ Testador P2P & Reportador de Problemas</h3>
+              <p class="text-xs text-[#949ba4]">Veja o status real com cada amigo e gere um relatório para correção</p>
             </div>
             <button type="button" onclick="closeModal()" class="text-[#949ba4] hover:text-white cursor-pointer">✕</button>
           </div>
 
-          <div id="peer-report-dynamic" class="space-y-3">
-            <div class="text-xs text-[#949ba4] text-center py-4">Coletando métricas WebRTC...</div>
+          <div class="bg-[#232428] border border-[#35373c] rounded-lg p-3 flex items-center justify-between gap-2">
+            <div class="min-w-0">
+              <p class="text-[11px] font-bold uppercase text-[#949ba4]">Teste de Servidor STUN / TURN</p>
+              <p id="probe-status-text" class="text-xs text-white mt-0.5 truncate">Aguardando teste...</p>
+            </div>
+            <button type="button" onclick="triggerIceProbeInModal()" class="px-3 py-1.5 rounded bg-[#5865f2] hover:bg-[#4752c4] text-white text-xs font-semibold cursor-pointer shrink-0">⚡ Testar TURN</button>
           </div>
 
-          <div class="bg-[#232428] border border-[#f0b232]/40 rounded-lg p-3 space-y-2">
-            <label class="block text-[11px] font-bold uppercase text-[#f0b232]">📝 Reportar Problema (opcional)</label>
-            <input id="report-problem-note" type="text" placeholder="Ex: Tela do João ficou preta / Voz robotizada / Não ouço o Pedro" class="w-full bg-[#1e1f22] text-white rounded px-3 py-2 text-xs outline-none focus:ring-2 focus:ring-[#f0b232]" />
-            <div class="flex flex-wrap items-center gap-2 pt-1">
-              <button type="button" onclick="copyDiagnosticReport()" class="flex-1 py-2 px-3 rounded bg-[#5865f2] hover:bg-[#4752c4] text-white text-xs font-bold cursor-pointer transition">📋 Copiar Relatório Completo</button>
-              <button type="button" onclick="downloadDiagnosticReport()" class="py-2 px-3 rounded bg-[#383a40] hover:bg-[#43464d] text-white text-xs font-semibold cursor-pointer transition">⬇️ Baixar .json</button>
+          <div class="space-y-2">
+            <p class="text-[11px] font-bold uppercase text-[#949ba4]">Conexões Ativas na Sala de Voz</p>
+            <div id="peer-report-list" class="space-y-2"></div>
+          </div>
+
+          <div class="space-y-1.5">
+            <label class="block text-[11px] font-bold uppercase text-[#949ba4]">📝 Reportar Problema (descreva o que aconteceu)</label>
+            <input id="report-problem-desc" type="text" placeholder="Ex: Não escuto o Kassak / Tela ficou preta ao assistir" class="w-full bg-[#1e1f22] text-white rounded px-3 py-2 text-xs outline-none focus:ring-2 focus:ring-[#5865f2]" />
+          </div>
+
+          <div class="space-y-1">
+            <p class="text-[11px] font-bold uppercase text-[#949ba4]">Últimos Eventos Técnicos</p>
+            <pre id="peer-report-logs" class="bg-[#111214] text-[#b5bac1] text-[10px] font-mono p-2.5 rounded-lg max-h-28 overflow-y-auto whitespace-pre-wrap selectable"></pre>
+          </div>
+
+          <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[#26272d]">
+            <button type="button" onclick="downloadDiagnosticReport()" class="px-3 py-2 rounded bg-[#383a40] hover:bg-[#43464d] text-white text-xs font-semibold cursor-pointer">⬇️ Baixar .json</button>
+            <div class="flex items-center gap-2">
+              <button type="button" onclick="copyDiagnosticReport()" class="px-4 py-2 rounded bg-[#23a55a] hover:bg-[#1a8245] text-white text-xs font-semibold cursor-pointer">📋 Copiar Relatório Completo</button>
             </div>
-            <p class="text-[10px] text-[#949ba4]">Envie o relatório copiado para o Admin (ou cole direto na conversa com a IA) para identificarmos a causa exata do problema.</p>
           </div>
         </div>
       `, 'max-w-xl');
 
-      renderPeerReportContent();
+      window.refreshPeerReportView();
       if (peerReportRefreshTimer) clearInterval(peerReportRefreshTimer);
-      peerReportRefreshTimer = setInterval(() => {
-        if (document.getElementById('peer-report-dynamic')) {
-          renderPeerReportContent();
-        } else {
-          clearInterval(peerReportRefreshTimer);
-          peerReportRefreshTimer = null;
-        }
-      }, 2000);
+      peerReportRefreshTimer = setInterval(() => window.refreshPeerReportView(), 2000);
     };
 
     // =========================================================================
@@ -1219,7 +1626,36 @@
       showToast(`👢 ${targetName} foi desconectado da sala de voz.`);
     };
 
-    window.adminDeleteUserProfile = async (rawTargetUsername, e) => {
+    window.adminTogglePromoteUser = async (rawTargetUsername, e) => {
+      if (e) e.stopPropagation();
+      if (!isCurrentUserAdmin()) {
+        showToast('Apenas o Admin pode promover ou rebaixar membros.');
+        return;
+      }
+      const target = normUser(rawTargetUsername);
+      if (!target || target === normUser(currentUser.username)) return;
+
+      const targetUser = usersMap[target];
+      if (!targetUser) return;
+
+      const nextIsAdmin = !Boolean(targetUser.isAdmin);
+      targetUser.isAdmin = nextIsAdmin;
+
+      if (isCloudReady) {
+        await updateDoc(docPath('users', target), { isAdmin: nextIsAdmin }).catch(() => {});
+      }
+
+      renderMembers();
+      renderChannels();
+      if (!document.getElementById('modal-overlay').classList.contains('hidden')) {
+        openNetworkModal();
+      }
+      showToast(nextIsAdmin
+        ? `👑 ${targetUser.name} agora é Administrador!`
+        : `⬇️ ${targetUser.name} não é mais Administrador.`);
+    };
+
+    window.adminDeleteUserProfile = (rawTargetUsername, e) => {
       if (e) e.stopPropagation();
       if (!isCurrentUserAdmin()) {
         showToast('Apenas o Admin pode excluir perfis.');
@@ -1235,9 +1671,24 @@
         return;
       }
 
-      const confirmed = window.confirm(`Tem certeza que deseja excluir permanentemente o perfil de "${targetUser.name}" (@${target})?`);
-      if (!confirmed) return;
+      openModal(`
+        <div class="p-5 space-y-4">
+          <div class="flex items-center justify-between">
+            <h3 class="text-base font-bold text-white">🗑️ Excluir Perfil</h3>
+            <button type="button" onclick="closeModal()" class="text-[#949ba4] hover:text-white cursor-pointer">✕</button>
+          </div>
+          <p class="text-xs text-[#dbdee1]">Tem certeza que deseja excluir permanentemente o perfil de <strong>${escapeHtml(targetUser.name)}</strong> (@${escapeHtml(target)})?</p>
+          <div class="flex justify-end gap-2">
+            <button type="button" onclick="closeModal()" class="px-3 py-2 rounded bg-[#383a40] hover:bg-[#43464d] text-white text-xs font-semibold cursor-pointer">Cancelar</button>
+            <button type="button" onclick="confirmAdminDeleteUser('${target}')" class="px-4 py-2 rounded bg-[#f23f43] hover:bg-[#da373c] text-white text-xs font-semibold cursor-pointer">Excluir Conta</button>
+          </div>
+        </div>
+      `);
+    };
 
+    window.confirmAdminDeleteUser = async (target) => {
+      if (!isCurrentUserAdmin()) return;
+      const targetUser = usersMap[target];
       delete usersMap[target];
       delete rawVoiceStates[target];
       rebuildActiveVoiceStates();
@@ -1248,14 +1699,12 @@
         await deleteDoc(docPath('users', target)).catch(() => {});
       }
 
+      window.closeModal();
       renderChannels();
       renderMembers();
       renderVoiceStage();
       updateLiveJumpBanner();
-      if (!document.getElementById('modal-overlay').classList.contains('hidden')) {
-        openNetworkModal();
-      }
-      showToast(`🗑️ Perfil de ${targetUser.name} (@${target}) excluído com sucesso!`);
+      showToast(`🗑️ Perfil de ${targetUser?.name || target} (@${target}) excluído com sucesso!`);
     };
 
     // =========================================================================
@@ -1373,19 +1822,18 @@
       }
 
       setCheck('webrtc', 'loading', 'Testando portas UDP / STUN / TURN no seu roteador...');
-      try {
-        const probe = await runQuickIceProbe();
-        if (probe.srflx && probe.relay) {
-          setCheck('webrtc', 'ok', 'Excelente! Conexão direta (STUN) e servidor próprio de São Paulo (TURN) liberados.');
-        } else if (probe.relay) {
-          setCheck('webrtc', 'ok', 'Conectado via servidor próprio de São Paulo (129.148.57.27) com baixa latência!');
-        } else if (probe.srflx) {
-          setCheck('webrtc', 'ok', 'Conexão direta P2P liberada no seu roteador.');
-        } else {
-          setCheck('webrtc', 'err', 'Roteador/Firewall bloqueando WebRTC! Tente usar o 5G/4G do celular ou desativar VPN/Antivírus.');
-        }
-      } catch (e) {
-        setCheck('webrtc', 'err', 'Erro ao testar WebRTC neste navegador.');
+      const probe = await runIceProbe();
+      if (probe.srflx && probe.relay) {
+        const hasOracle = probe.relayIps.includes('129.148.57.27');
+        setCheck('webrtc', 'ok', hasOracle
+          ? 'Excelente! Conexão direta (STUN) e servidor TURN Oracle SP (129.148.57.27) liberados.'
+          : 'Excelente! Conexão direta (STUN) e ponte de emergência (TURN) liberadas.');
+      } else if (probe.relay) {
+        setCheck('webrtc', 'warn', 'Rede restrita (CGNAT/Wi-Fi): usando ponte TURN.');
+      } else if (probe.srflx) {
+        setCheck('webrtc', 'ok', 'Conexão direta P2P liberada no seu roteador.');
+      } else {
+        setCheck('webrtc', 'err', 'Roteador/Firewall bloqueando WebRTC! Tente usar aba anônima ou desativar VPN/Antivírus.');
       }
     };
 
@@ -1438,17 +1886,16 @@
 
             <div class="bg-[#232428] border border-[#35373c] rounded-lg p-3">
               <div class="flex items-center justify-between">
-                <span class="text-xs font-bold text-white">5. Roteador / Firewall / TURN São Paulo</span>
+                <span class="text-xs font-bold text-white">5. Roteador / Firewall (Sem Delay)</span>
                 <span id="diag-badge-webrtc" class="px-2 py-0.5 rounded text-[11px] font-bold bg-[#35373c] text-[#b5bac1]">Aguardando</span>
               </div>
-              <p id="diag-desc-webrtc" class="text-[11px] text-[#949ba4] mt-1">Verifica a conexão P2P e o servidor dedicado 129.148.57.27.</p>
+              <p id="diag-desc-webrtc" class="text-[11px] text-[#949ba4] mt-1">Verifica se seu Wi-Fi libera conexão P2P e TURN Oracle SP.</p>
             </div>
           </div>
 
-          <div class="flex items-center justify-between pt-2 border-t border-[#26272d] gap-2">
-            <button type="button" onclick="runFullDiagnostics()" class="px-3 py-2 rounded bg-[#5865f2] hover:bg-[#4752c4] text-white text-xs font-semibold cursor-pointer">🔄 Rodar Teste</button>
-            <button type="button" onclick="openPeerReportModal()" class="px-3 py-2 rounded bg-[#f0b232]/20 hover:bg-[#f0b232]/35 text-[#f0b232] text-xs font-semibold cursor-pointer">🛠️ Reportar Problema</button>
-            <button type="button" onclick="closeModal()" class="px-3.5 py-2 rounded bg-[#23a55a] hover:bg-[#1a8245] text-white text-xs font-semibold cursor-pointer">Pronto</button>
+          <div class="flex items-center justify-between pt-2 border-t border-[#26272d]">
+            <button type="button" onclick="runFullDiagnostics()" class="px-3.5 py-2 rounded bg-[#5865f2] hover:bg-[#4752c4] text-white text-xs font-semibold cursor-pointer">🔄 Rodar Teste Novamente</button>
+            <button type="button" onclick="closeModal()" class="px-4 py-2 rounded bg-[#23a55a] hover:bg-[#1a8245] text-white text-xs font-semibold cursor-pointer">Tudo Pronto</button>
           </div>
         </div>
       `);
@@ -1550,7 +1997,6 @@
         onAuthStateChanged(auth, async (user) => {
           if (!user) return;
           isCloudReady = true;
-          logNetEvent('SYSTEM', 'Firebase autenticado e pronto.');
           syncDot.className = 'w-2 h-2 rounded-full bg-[#23a55a]';
           syncText.textContent = 'Conectado ao servidor em tempo real';
           await ensureDefaultServer();
@@ -1562,7 +2008,6 @@
         });
       } catch (err) {
         console.error(err);
-        logNetEvent('ERROR', 'Falha ao iniciar Firebase: ' + err.message);
         syncDot.className = 'w-2 h-2 rounded-full bg-[#f23f43]';
         syncText.textContent = 'Erro ao conectar no servidor';
       }
@@ -1589,7 +2034,7 @@
           authorName: 'FubasCord Bot',
           authorEmoji: '🤖',
           authorColor: '#5865f2',
-          text: 'Bem-vindos ao **FubasCord**! Servidor de voz e live conectado em São Paulo. Clique em **🛠️ Reportar / P2P** no topo caso queira ver o status da conexão com cada amigo.',
+          text: 'Bem-vindos ao **FubasCord**! Clique em **🩺 Checklist** no topo se quiser testar seu microfone e conexão antes de entrar na **Sala Principal**.',
           timestamp: Date.now()
         });
       }
@@ -1702,7 +2147,6 @@
         if (connectedVoiceChannelId && currentUser && !isJoiningVoice) {
           const me = normUser(currentUser.username);
           if (!rawVoiceStates[me]) {
-            logNetEvent('VOICE', 'voiceState local removido do Firestore -> desconectando da sala.');
             if (isSharingScreen) stopScreenShare(true);
             closeAllWebRTC();
             connectedVoiceChannelId = null;
@@ -1714,7 +2158,6 @@
         }
 
         if (watchingStreamId && (!voiceStatesMap[watchingStreamId] || !voiceStatesMap[watchingStreamId].isStreaming)) {
-          logNetEvent('SCREEN', `Transmissão de @${watchingStreamId} encerrada.`);
           showToast('A transmissão de tela foi encerrada.');
           watchingStreamId = null;
           const videoEl = document.getElementById('stage-video');
@@ -1894,19 +2337,25 @@
         await updateDoc(docPath('users', username), { status: 'online', lastSeen: Date.now() });
       }
 
+      const autoLogin = Boolean(document.getElementById('login-auto-signin')?.checked);
       const isFirstDeviceVisit = !localStorage.getItem('fubascord_diag_done');
-      completeSignIn(foundUser, isFirstDeviceVisit);
+      completeSignIn(foundUser, isFirstDeviceVisit, autoLogin);
       showToast(`Bem-vindo de volta, ${foundUser.name}!`);
     };
 
-    function completeSignIn(user, openChecklist = false) {
+    function completeSignIn(user, openChecklist = false, autoLogin = false) {
       const normalized = { ...user, username: normUser(user.username) };
       currentUser = normalized;
+      pendingSavedUser = null;
       usersMap[normalized.username] = normalized;
-      localStorage.setItem('fubascord_session', JSON.stringify({ username: normalized.username, passwordHash: normalized.passwordHash }));
+      loadUserAudioPrefs();
+      localStorage.setItem('fubascord_session', JSON.stringify({
+        username: normalized.username,
+        passwordHash: normalized.passwordHash,
+        autoLogin: Boolean(autoLogin)
+      }));
       document.getElementById('auth-screen').classList.add('hidden');
       document.getElementById('app').classList.remove('hidden');
-      logNetEvent('AUTH', `Login realizado como @${normalized.username}`);
       renderAll();
 
       if (openChecklist) {
@@ -1914,6 +2363,41 @@
         setTimeout(() => window.openDiagnosticsModal(), 300);
       }
     }
+
+    function showSavedSessionCard(user) {
+      const card = document.getElementById('saved-session-card');
+      const av = document.getElementById('saved-session-avatar');
+      const nameEl = document.getElementById('saved-session-name');
+      const userEl = document.getElementById('saved-session-user');
+      if (!card || !user) return;
+      av.textContent = user.emoji || '😎';
+      av.style.backgroundColor = user.color || '#5865f2';
+      nameEl.textContent = user.name || user.username;
+      userEl.textContent = `@${normUser(user.username)}`;
+      card.classList.remove('hidden');
+    }
+
+    window.continueSavedSession = async () => {
+      if (!pendingSavedUser) return;
+      const u = pendingSavedUser;
+      const uname = normUser(u.username);
+      u.username = uname;
+      u.status = 'online';
+      if (isCloudReady) {
+        await updateDoc(docPath('users', uname), { status: 'online', lastSeen: Date.now() }).catch(() => {});
+      }
+      const autoLogin = Boolean(document.getElementById('login-auto-signin')?.checked);
+      completeSignIn(u, false, autoLogin);
+      showToast(`Bem-vindo de volta, ${u.name}!`);
+    };
+
+    window.clearSavedSession = () => {
+      pendingSavedUser = null;
+      localStorage.removeItem('fubascord_session');
+      const card = document.getElementById('saved-session-card');
+      if (card) card.classList.add('hidden');
+      showToast('Sessão salva removida.');
+    };
 
     async function restoreSavedSession() {
       try {
@@ -1927,9 +2411,14 @@
         }
         if (u && u.passwordHash === saved.passwordHash) {
           u.username = uname;
-          u.status = 'online';
-          if (isCloudReady) await updateDoc(docPath('users', uname), { status: 'online', lastSeen: Date.now() });
-          completeSignIn(u, false);
+          if (saved.autoLogin === true) {
+            u.status = 'online';
+            if (isCloudReady) await updateDoc(docPath('users', uname), { status: 'online', lastSeen: Date.now() });
+            completeSignIn(u, false, true);
+          } else {
+            pendingSavedUser = u;
+            showSavedSessionCard(u);
+          }
         }
       } catch (e) {}
     }
@@ -1943,6 +2432,9 @@
       }
       localStorage.removeItem('fubascord_session');
       currentUser = null;
+      pendingSavedUser = null;
+      const card = document.getElementById('saved-session-card');
+      if (card) card.classList.add('hidden');
       window.closeModal();
       document.getElementById('app').classList.add('hidden');
       document.getElementById('auth-screen').classList.remove('hidden');
@@ -1950,11 +2442,12 @@
     };
 
     // =========================================================================
-    // WEBRTC REAL (BAIXA LATÊNCIA + SERVIDOR TURN PRÓPRIO EM SÃO PAULO)
+    // WEBRTC REAL (BAIXA LATÊNCIA + SERVIDOR TURN PRÓPRIO EM SÃO PAULO + FALLBACK)
     // =========================================================================
     const RTC_CONFIG = {
       iceServers: [
         { urls: 'stun:stun.l.google.com:19302' },
+        { urls: 'stun:stun1.l.google.com:19302' },
         { urls: 'stun:129.148.57.27:3478' },
         {
           urls: [
@@ -1963,6 +2456,16 @@
           ],
           username: 'fubas',
           credential: 'FubasTurn2026'
+        },
+        {
+          urls: [
+            'turn:a.relay.metered.ca:80',
+            'turn:a.relay.metered.ca:80?transport=tcp',
+            'turn:a.relay.metered.ca:443',
+            'turns:a.relay.metered.ca:443?transport=tcp'
+          ],
+          username: 'e8dd65b92f62d3e36cae59e7',
+          credential: '2y3+2W5hA1N6d7u/'
         }
       ],
       iceCandidatePoolSize: 10
@@ -1974,23 +2477,36 @@
     let remoteStreams = {};
     let processedSignals = new Set();
 
-    async function acquireMicrophone() {
-      if (localMicStream && localMicStream.getAudioTracks().some(t => t.readyState === 'live')) {
+    async function acquireMicrophone(forceReacquire = false) {
+      if (!forceReacquire && localMicStream && localMicStream.getAudioTracks().some(t => t.readyState === 'live')) {
         return localMicStream;
       }
       try {
-        localMicStream = await navigator.mediaDevices.getUserMedia({
-          audio: {
-            echoCancellation: true,
-            noiseSuppression: true,
-            autoGainControl: true,
-            channelCount: 1,
-            latency: 0.01
-          },
+        const audioConstraints = {
+          echoCancellation: Boolean(audioPrefs.echoCancellation),
+          noiseSuppression: Boolean(audioPrefs.noiseSuppression),
+          autoGainControl: Boolean(audioPrefs.autoGainControl),
+          channelCount: 1,
+          latency: 0.01
+        };
+        if (audioPrefs.deviceId && audioPrefs.deviceId !== 'default') {
+          audioConstraints.deviceId = { ideal: audioPrefs.deviceId };
+        }
+
+        rawMicStream = await navigator.mediaDevices.getUserMedia({
+          audio: audioConstraints,
           video: false
         });
+        rawMicStream.getAudioTracks().forEach(t => { t.enabled = !isMuted; });
+
+        localMicStream = buildProcessedMicStream(rawMicStream);
         localMicStream.getAudioTracks().forEach(t => { t.enabled = !isMuted; });
-        logNetEvent('MIC', `Microfone capturado: ${localMicStream.getAudioTracks()[0]?.label || 'padrão'}`);
+
+        if (currentUser) {
+          // Registra o stream bruto no VAD para medir a voz antes do corte do Noise Gate
+          registerVadStream(normUser(currentUser.username), rawMicStream);
+        }
+        logNetEvent('MIC', `Microfone capturado: ${rawMicStream.getAudioTracks()[0]?.label || 'padrão'} (NS=${audioPrefs.noiseSuppression}, Clarity=${audioPrefs.voiceClarity})`);
         return localMicStream;
       } catch (err) {
         logNetEvent('MIC', `Erro ao capturar microfone: ${err.name} - ${err.message}`);
@@ -2001,6 +2517,7 @@
 
     function destroyPeerEntry(rawPeerUsername) {
       const peerUsername = normUser(rawPeerUsername);
+      unregisterVadStream(peerUsername);
       if (peerConnections[peerUsername]) {
         logNetEvent('PEER', `Encerrando conexão com @${peerUsername}`);
         try { peerConnections[peerUsername].pc.close(); } catch (e) {}
@@ -2021,6 +2538,7 @@
         pc,
         makingOffer: false,
         ignoreOffer: false,
+        pendingCandidates: [],
         screenVideoSender: null,
         screenAudioSender: null
       };
@@ -2171,6 +2689,18 @@
 
           await pc.setRemoteDescription(description);
           logNetEvent('SIG', `Aplicado ${description.type} remoto de @${peerUsername}`);
+
+          if (entry.pendingCandidates.length > 0) {
+            const queued = entry.pendingCandidates.splice(0);
+            for (const c of queued) {
+              try {
+                await pc.addIceCandidate(new RTCIceCandidate(c));
+              } catch (err) {
+                logNetEvent('ICE-ERR', `addIceCandidate(fila) @${peerUsername}: ${err.message}`);
+              }
+            }
+          }
+
           if (description.type === 'offer') {
             await pc.setLocalDescription();
             await addDoc(colPath('webrtcSignals'), {
@@ -2182,12 +2712,17 @@
             });
           }
         } else if (sig.type === 'candidate' && sig.candidate) {
-          try {
-            await pc.addIceCandidate(new RTCIceCandidate(JSON.parse(sig.candidate)));
-          } catch (err) {
-            if (!entry.ignoreOffer) {
-              logNetEvent('ICE-ERR', `addIceCandidate @${peerUsername}: ${err.message}`);
-              console.warn('ICE candidate error:', err);
+          const parsedCand = JSON.parse(sig.candidate);
+          if (!pc.remoteDescription || !pc.remoteDescription.type) {
+            entry.pendingCandidates.push(parsedCand);
+          } else {
+            try {
+              await pc.addIceCandidate(new RTCIceCandidate(parsedCand));
+            } catch (err) {
+              if (!entry.ignoreOffer) {
+                logNetEvent('ICE-ERR', `addIceCandidate @${peerUsername}: ${err.message}`);
+                console.warn('ICE candidate error:', err);
+              }
             }
           }
         }
@@ -2228,19 +2763,27 @@
         pool.appendChild(audioEl);
       }
       audioEl.srcObject = stream;
-      audioEl.muted = isDeafened;
-      audioEl.volume = 1.0;
+      const savedVol = getPeerVolume(peerUsername);
+      audioEl.muted = isDeafened || savedVol === 0;
+      audioEl.volume = savedVol / 100;
       audioEl.play().catch((err) => {
         logNetEvent('AUDIO', `Autoplay bloqueado para @${peerUsername}: ${err.message}`);
         showToast('Clique na tela para liberar o áudio da chamada.');
       });
+      registerVadStream(peerUsername, stream);
     }
 
     function closeAllWebRTC() {
+      stopVadLoop();
+      teardownMicPipeline();
       Object.keys(peerConnections).forEach(k => destroyPeerEntry(k));
       peerConnections = {};
       remoteStreams = {};
       document.getElementById('remote-audio-pool').innerHTML = '';
+      if (rawMicStream) {
+        rawMicStream.getTracks().forEach(t => t.stop());
+        rawMicStream = null;
+      }
       if (localMicStream) {
         localMicStream.getTracks().forEach(t => t.stop());
         localMicStream = null;
@@ -2266,6 +2809,7 @@
       connectedVoiceChannelId = channelId;
       voiceViewMode = 'voice';
       watchingStreamId = null;
+      ensureVadAudioCtx();
       logNetEvent('VOICE', `Entrando no canal ${ch.name} (${channelId})`);
 
       try {
@@ -2400,14 +2944,20 @@
       const waitingEl = document.getElementById('stage-waiting-overlay');
       const isSelf = currentUser && streamerUsername === normUser(currentUser.username);
 
-      videoEl.srcObject = stream;
+      if (videoEl.srcObject !== stream) {
+        videoEl.srcObject = stream;
+      }
       videoEl.muted = isSelf || isDeafened;
       if (!isSelf) {
         videoEl.volume = (document.getElementById('stream-volume')?.value || 80) / 100;
       }
-      videoEl.play().catch((err) => {
-        logNetEvent('VIDEO', `video.play() falhou para @${streamerUsername}: ${err.message}`);
-      });
+      if (videoEl.paused) {
+        videoEl.play().catch((err) => {
+          if (err.name !== 'AbortError') {
+            logNetEvent('VIDEO', `video.play() falhou para @${streamerUsername}: ${err.message}`);
+          }
+        });
+      }
 
       const hasLiveVideo = stream && stream.getVideoTracks().some(t => t.readyState === 'live');
       logNetEvent('VIDEO', `Anexado stream de @${streamerUsername} ao palco (hasLiveVideo=${hasLiveVideo})`);
@@ -2444,12 +2994,19 @@
 
       try {
         localScreenStream = await navigator.mediaDevices.getDisplayMedia({
-          video: { cursor: 'always', frameRate: { ideal: 30, max: 60 } },
-          audio: {
-            echoCancellation: true,
-            noiseSuppression: true,
-            suppressLocalAudioPlayback: true
+          video: {
+            cursor: 'always',
+            width: { ideal: 1280, max: 1280 },
+            height: { ideal: 720, max: 720 },
+            frameRate: { ideal: 30, max: 30 }
           },
+          audio: {
+            echoCancellation: false,
+            noiseSuppression: false,
+            autoGainControl: false,
+            suppressLocalAudioPlayback: false
+          },
+          systemAudio: 'include',
           selfBrowserSurface: 'exclude'
         });
       } catch (err) {
@@ -2467,6 +3024,7 @@
       const videoTrack = localScreenStream.getVideoTracks()[0];
       const audioTrack = localScreenStream.getAudioTracks()[0] || null;
       if (videoTrack) {
+        try { videoTrack.contentHint = 'motion'; } catch (e) {}
         videoTrack.onended = () => stopScreenShare(true);
       }
 
@@ -2478,6 +3036,8 @@
           entry.screenAudioSender = entry.pc.addTrack(audioTrack, localScreenStream);
         }
       });
+
+      setTimeout(() => adaptWebRTCQuality(), 500);
 
       if (isCloudReady) {
         await updateDoc(docPath('voiceStates', me), { isStreaming: true, lastPing: Date.now() });
@@ -2493,7 +3053,6 @@
     }
 
     async function stopScreenShare(silent = false) {
-      logNetEvent('SCREEN', 'Encerrando transmissão de tela local');
       Object.values(peerConnections).forEach(entry => {
         if (entry.screenVideoSender) {
           try { entry.pc.removeTrack(entry.screenVideoSender); } catch (e) {}
@@ -2553,8 +3112,16 @@
       if (!isMuted && !localMicStream) {
         await acquireMicrophone();
       }
+      if (rawMicStream) {
+        rawMicStream.getAudioTracks().forEach(t => { t.enabled = !isMuted; });
+      }
       if (localMicStream) {
         localMicStream.getAudioTracks().forEach(t => { t.enabled = !isMuted; });
+      }
+      if (isMuted && currentUser) {
+        const meKey = normUser(currentUser.username);
+        speakingPeers[meKey] = false;
+        applySpeakingVisualsForUser(meKey, false);
       }
       if (isCloudReady && currentUser && connectedVoiceChannelId) {
         await updateDoc(docPath('voiceStates', normUser(currentUser.username)), { isMuted, lastPing: Date.now() }).catch(() => {});
@@ -2567,10 +3134,16 @@
     window.toggleDeafen = async () => {
       isDeafened = !isDeafened;
       if (isDeafened) isMuted = true;
+      if (rawMicStream) {
+        rawMicStream.getAudioTracks().forEach(t => { t.enabled = !isMuted; });
+      }
       if (localMicStream) {
         localMicStream.getAudioTracks().forEach(t => { t.enabled = !isMuted; });
       }
-      document.querySelectorAll('#remote-audio-pool audio').forEach(el => { el.muted = isDeafened; });
+      document.querySelectorAll('#remote-audio-pool audio').forEach(el => {
+        const pKey = el.id.replace('remote-audio-', '');
+        el.muted = isDeafened || getPeerVolume(pKey) === 0;
+      });
       const stageVid = document.getElementById('stage-video');
       if (stageVid) stageVid.muted = isDeafened || (currentUser && watchingStreamId === normUser(currentUser.username));
 
@@ -2615,6 +3188,54 @@
       muteBtn.classList.toggle('text-[#f23f43]', isMuted);
       deafBtn.classList.toggle('text-[#f23f43]', isDeafened);
     }
+
+    function isAutoLoginEnabled() {
+      try {
+        const saved = JSON.parse(localStorage.getItem('fubascord_session') || 'null');
+        return Boolean(saved && saved.autoLogin === true);
+      } catch (e) {
+        return false;
+      }
+    }
+
+    window.setAutoLoginPreference = (enabled) => {
+      if (!currentUser) return;
+      try {
+        localStorage.setItem('fubascord_session', JSON.stringify({
+          username: normUser(currentUser.username),
+          passwordHash: currentUser.passwordHash,
+          autoLogin: Boolean(enabled)
+        }));
+        showToast(enabled
+          ? '✅ Login automático ativado para próximas visitas.'
+          : '🔓 Login automático desativado! Na próxima visita vai parar na tela de login.');
+      } catch (e) {}
+    };
+
+    window.switchAccountKeepSaved = async () => {
+      if (connectedVoiceChannelId) await window.disconnectVoice();
+      if (currentUser && isCloudReady) {
+        const me = normUser(currentUser.username);
+        await updateDoc(docPath('users', me), { status: 'offline' }).catch(() => {});
+        await deleteDoc(docPath('voiceStates', me)).catch(() => {});
+      }
+      if (currentUser) {
+        try {
+          localStorage.setItem('fubascord_session', JSON.stringify({
+            username: normUser(currentUser.username),
+            passwordHash: currentUser.passwordHash,
+            autoLogin: false
+          }));
+        } catch (e) {}
+      }
+      pendingSavedUser = currentUser;
+      currentUser = null;
+      window.closeModal();
+      document.getElementById('app').classList.add('hidden');
+      document.getElementById('auth-screen').classList.remove('hidden');
+      if (pendingSavedUser) showSavedSessionCard(pendingSavedUser);
+      applyRegistrationLockUI();
+    };
 
     function renderServers() {
       const container = document.getElementById('server-list');
@@ -2696,12 +3317,14 @@
                   ${occupants.length > 0 ? `
                     <div class="pl-5 pr-1 py-1 space-y-1">
                       ${occupants.map(occ => {
-                        const isOccMe = normUser(occ.username) === me;
+                        const occKey = normUser(occ.username);
+                        const isOccMe = occKey === me;
+                        const isSpeaking = Boolean(speakingPeers[occKey]);
                         return `
                           <div onclick="${occ.isStreaming ? `watchMemberStream('${occ.username}')` : `joinVoiceChannel('${vc.id}')`}"
                             class="flex items-center justify-between gap-1.5 px-1.5 py-1 rounded hover:bg-[#35373c] cursor-pointer">
                             <div class="flex items-center gap-2 min-w-0">
-                              <div style="background:${occ.color || '#5865f2'}" class="w-6 h-6 rounded-full flex items-center justify-center text-xs text-white shrink-0 ${!occ.isMuted ? 'speaking-ring' : ''}">${escapeHtml(occ.emoji || '😎')}</div>
+                              <div data-speaking-avatar="${occKey}" style="background:${occ.color || '#5865f2'}" class="w-6 h-6 rounded-full flex items-center justify-center text-xs text-white shrink-0 ${isSpeaking ? 'speaking-ring' : ''}">${escapeHtml(occ.emoji || '😎')}</div>
                               <span class="text-xs text-[#dbdee1] hover:text-white truncate">${escapeHtml(occ.name)}</span>
                             </div>
                             <div class="flex items-center gap-1 shrink-0">
@@ -2820,13 +3443,15 @@
               ${list.map(u => {
                 const uKey = normUser(u.username);
                 const vState = voiceStatesMap[uKey];
-                const canManage = isAdmin && uKey !== me && !u.isAdmin;
+                const isOtherUser = uKey !== me;
+                const canDeleteOrKick = isAdmin && isOtherUser && !u.isAdmin;
+                const isSpeaking = Boolean(speakingPeers[uKey]);
                 return `
                   <div onclick="${vState?.isStreaming ? `watchMemberStream('${u.username}')` : ''}"
                     class="flex items-center justify-between gap-1.5 px-2 py-1.5 rounded hover:bg-[#35373c] ${u.status === 'offline' ? 'opacity-65' : ''} ${vState?.isStreaming ? 'cursor-pointer' : ''}">
                     <div class="flex items-center gap-2.5 min-w-0">
                       <div class="relative shrink-0">
-                        <div style="background:${u.color || '#5865f2'}" class="w-8 h-8 rounded-full flex items-center justify-center text-sm text-white">${escapeHtml(u.emoji || '😎')}</div>
+                        <div data-speaking-avatar="${uKey}" style="background:${u.color || '#5865f2'}" class="w-8 h-8 rounded-full flex items-center justify-center text-sm text-white ${isSpeaking ? 'speaking-ring' : ''}">${escapeHtml(u.emoji || '😎')}</div>
                         <span style="background:${statusColors[u.status] || '#23a55a'}" class="absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full border-2 border-[#2b2d31]"></span>
                       </div>
                       <div class="min-w-0 leading-tight">
@@ -2839,8 +3464,9 @@
                     </div>
                     <div class="flex items-center gap-1 shrink-0">
                       ${vState?.isStreaming ? `<span class="bg-[#f23f43] text-white text-[9px] font-extrabold px-1.5 py-0.5 rounded">LIVE</span>` : ''}
-                      ${canManage && vState ? `<button type="button" onclick="adminKickFromVoice('${u.username}', event)" title="Desconectar da Sala (Admin)" class="p-1.5 rounded bg-[#f0b232]/20 hover:bg-[#f0b232] text-[#f0b232] hover:text-black text-[11px] font-bold transition cursor-pointer">👢</button>` : ''}
-                      ${canManage ? `<button type="button" onclick="adminDeleteUserProfile('${u.username}', event)" title="Excluir Perfil (Admin)" class="p-1.5 rounded bg-[#f23f43]/15 hover:bg-[#f23f43] text-[#f23f43] hover:text-white text-[11px] font-bold transition cursor-pointer">🗑️</button>` : ''}
+                      ${isAdmin && isOtherUser ? `<button type="button" onclick="adminTogglePromoteUser('${u.username}', event)" title="${u.isAdmin ? 'Remover Admin' : 'Promover a Admin'}" class="p-1.5 rounded ${u.isAdmin ? 'bg-[#5865f2]/25 hover:bg-[#5865f2] text-[#949cf7] hover:text-white' : 'bg-[#23a55a]/15 hover:bg-[#23a55a] text-[#23a55a] hover:text-white'} text-[11px] font-bold transition cursor-pointer">👑</button>` : ''}
+                      ${canDeleteOrKick && vState ? `<button type="button" onclick="adminKickFromVoice('${u.username}', event)" title="Desconectar da Sala (Admin)" class="p-1.5 rounded bg-[#f0b232]/20 hover:bg-[#f0b232] text-[#f0b232] hover:text-black text-[11px] font-bold transition cursor-pointer">👢</button>` : ''}
+                      ${canDeleteOrKick ? `<button type="button" onclick="adminDeleteUserProfile('${u.username}', event)" title="Excluir Perfil (Admin)" class="p-1.5 rounded bg-[#f23f43]/15 hover:bg-[#f23f43] text-[#f23f43] hover:text-white text-[11px] font-bold transition cursor-pointer">🗑️</button>` : ''}
                     </div>
                   </div>
                 `;
@@ -2909,9 +3535,13 @@
         : 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 flex-1';
 
       grid.innerHTML = occupants.map(occ => {
-        const isMe = normUser(occ.username) === me;
+        const occKey = normUser(occ.username);
+        const isMe = occKey === me;
+        const isSpeaking = Boolean(speakingPeers[occKey]);
+        const vol = getPeerVolume(occKey);
+        const volIcon = vol === 0 ? '🔇' : (vol < 50 ? '🔉' : '🔊');
         return `
-          <div class="relative bg-[#1e1f22] border-2 ${!occ.isMuted ? 'speaking-card' : 'border-[#2b2d31]'} rounded-xl flex flex-col items-center justify-center p-4 ${isCompact ? 'min-h-[104px]' : 'min-h-[180px]'} transition">
+          <div data-speaking-card="${occKey}" class="relative bg-[#1e1f22] border-2 ${isSpeaking ? 'speaking-card' : 'border-[#2b2d31]'} rounded-xl flex flex-col items-center justify-center p-4 ${isCompact ? 'min-h-[124px]' : 'min-h-[195px]'} transition">
             ${isAdmin && !isMe ? `
               <button type="button" onclick="adminKickFromVoice('${occ.username}', event)" title="Desconectar da Sala (Admin)" class="absolute top-2.5 left-2.5 flex items-center gap-1 bg-[#2b2d31] hover:bg-[#f23f43] text-[#dbdee1] hover:text-white text-[10px] font-bold px-2 py-1 rounded shadow cursor-pointer transition">
                 <span>👢 Expulsar</span>
@@ -2920,16 +3550,23 @@
             ${occ.isStreaming ? `
               <button type="button" onclick="watchMemberStream('${occ.username}')" class="absolute top-2.5 right-2.5 flex items-center gap-1.5 bg-[#f23f43] hover:bg-[#da373c] text-white text-[10px] font-extrabold uppercase px-2 py-1 rounded shadow cursor-pointer">
                 <span class="w-1.5 h-1.5 rounded-full bg-white live-dot"></span>
-                <span>${watchingStreamId === normUser(occ.username) ? 'AO VIVO' : '▶ Assistir'}</span>
+                <span>${watchingStreamId === occKey ? 'AO VIVO' : '▶ Assistir'}</span>
               </button>
             ` : ''}
-            <div style="background:${occ.color || '#5865f2'}" class="${isCompact ? 'w-12 h-12 text-xl' : 'w-20 h-20 text-3xl'} rounded-full flex items-center justify-center text-white shadow-lg mb-2">
+            <div data-speaking-avatar="${occKey}" style="background:${occ.color || '#5865f2'}" class="${isCompact ? 'w-12 h-12 text-xl' : 'w-20 h-20 text-3xl'} rounded-full flex items-center justify-center text-white shadow-lg mb-2 transition-shadow ${isSpeaking ? 'speaking-ring' : ''}">
               ${escapeHtml(occ.emoji || '😎')}
             </div>
             <div class="flex items-center gap-1.5 bg-black/50 px-2.5 py-1 rounded-md">
               <span class="text-xs font-semibold text-white">${escapeHtml(occ.name)}${isMe ? ' (Você)' : ''}</span>
               ${occ.isMuted ? `<span class="text-xs text-[#f23f43]">🔇</span>` : ''}
             </div>
+            ${!isMe ? `
+              <div onclick="event.stopPropagation()" class="mt-2.5 flex items-center gap-2 bg-[#2b2d31]/90 border border-[#35373c] px-2.5 py-1 rounded-full w-full max-w-[180px]">
+                <button type="button" onclick="togglePeerLocalMute('${occKey}', event)" title="Silenciar/Ativar áudio deste participante" data-peer-vol-icon="${occKey}" class="text-xs leading-none cursor-pointer hover:scale-110 transition">${volIcon}</button>
+                <input type="range" min="0" max="100" value="${vol}" data-peer-vol-slider="${occKey}" oninput="setPeerVolume('${occKey}', this.value, event)" class="flex-1 h-1.5 accent-[#5865f2] cursor-pointer" />
+                <span data-peer-vol-label="${occKey}" class="text-[10px] font-mono text-[#b5bac1] w-7 text-right">${vol}%</span>
+              </div>
+            ` : ''}
           </div>
         `;
       }).join('');
@@ -3134,6 +3771,7 @@
 
     window.closeModal = () => {
       window.stopDiagnosticsMic();
+      window.stopAudioSettingsPreview();
       if (peerReportRefreshTimer) {
         clearInterval(peerReportRefreshTimer);
         peerReportRefreshTimer = null;
@@ -3210,6 +3848,7 @@
                         </div>
                       </div>
                       <div class="flex items-center gap-1 shrink-0">
+                        ${!isMe ? `<button type="button" onclick="adminTogglePromoteUser('${u.username}', event)" class="px-2 py-1 rounded ${u.isAdmin ? 'bg-[#5865f2]/25 hover:bg-[#5865f2] text-[#949cf7] hover:text-white' : 'bg-[#23a55a]/20 hover:bg-[#23a55a] text-[#23a55a] hover:text-white'} text-[10px] font-bold cursor-pointer transition">${u.isAdmin ? '⬇️ Tirar Admin' : '👑 Promover'}</button>` : ''}
                         ${!isMe && inVoice ? `<button type="button" onclick="adminKickFromVoice('${u.username}', event)" class="px-2 py-1 rounded bg-[#f0b232]/20 hover:bg-[#f0b232] text-[#f0b232] hover:text-black text-[10px] font-bold cursor-pointer transition">👢 Desconectar</button>` : ''}
                         ${!isMe && !u.isAdmin ? `<button type="button" onclick="adminDeleteUserProfile('${u.username}', event)" class="px-2 py-1 rounded bg-[#f23f43]/20 hover:bg-[#f23f43] text-[#f23f43] hover:text-white text-[10px] font-bold cursor-pointer transition">🗑️ Excluir</button>` : ''}
                       </div>
@@ -3387,41 +4026,167 @@
       showToast('Código de convite copiado!');
     };
 
-    window.openProfileModal = () => {
+    window.openProfileModal = (activeTab = 'profile') => {
       if (!currentUser) return;
+      loadUserAudioPrefs();
+      window.stopAudioSettingsPreview();
+      const isAudioTab = activeTab === 'audio';
+      const autoLoginChecked = isAutoLoginEnabled();
+      const gateMarkerPct = Math.min(98, Math.round(Number(audioPrefs.gateThreshold || 14) * 2.2));
+
       openModal(`
-        <form onsubmit="handleSaveProfile(event)" class="p-5 space-y-4">
+        <div class="p-5 space-y-4 max-h-[90vh] overflow-y-auto">
           <div class="flex items-center justify-between">
-            <h3 class="text-lg font-bold text-white">Minha Conta (@${escapeHtml(currentUser.username)})</h3>
+            <div>
+              <h3 class="text-lg font-bold text-white">Configurações (@${escapeHtml(currentUser.username)})</h3>
+              <p class="text-[11px] text-[#949ba4]">Ajustes salvos individualmente na sua conta</p>
+            </div>
             <button type="button" onclick="closeModal()" class="text-[#949ba4] hover:text-white cursor-pointer">✕</button>
           </div>
-          <div>
-            <label class="block text-[11px] font-bold uppercase text-[#b5bac1] mb-1">Apelido</label>
-            <input id="prof-name" type="text" required maxlength="24" value="${escapeHtml(currentUser.name)}" class="w-full bg-[#1e1f22] text-white rounded px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-[#5865f2]" />
+
+          <!-- Abas: Perfil vs Voz & Áudio -->
+          <div class="grid grid-cols-2 bg-[#232428] p-1 rounded-lg border border-[#1e1f22]">
+            <button type="button" onclick="openProfileModal('profile')" class="py-1.5 text-xs font-bold rounded-md transition cursor-pointer ${!isAudioTab ? 'bg-[#5865f2] text-white' : 'text-[#b5bac1] hover:text-white'}">👤 Meu Perfil</button>
+            <button type="button" onclick="openProfileModal('audio')" class="py-1.5 text-xs font-bold rounded-md transition cursor-pointer ${isAudioTab ? 'bg-[#5865f2] text-white' : 'text-[#b5bac1] hover:text-white'}">🎙️ Voz & Áudio</button>
           </div>
-          <div>
-            <label class="block text-[11px] font-bold uppercase text-[#b5bac1] mb-1">Status</label>
-            <select id="prof-status" class="w-full bg-[#1e1f22] text-white rounded px-3 py-2 text-sm outline-none">
-              <option value="online" ${currentUser.status === 'online' ? 'selected' : ''}>🟢 Online</option>
-              <option value="idle" ${currentUser.status === 'idle' ? 'selected' : ''}>🌙 Ausente</option>
-              <option value="dnd" ${currentUser.status === 'dnd' ? 'selected' : ''}>⛔ Não Perturbe</option>
-            </select>
-          </div>
-          <div>
-            <label class="block text-[11px] font-bold uppercase text-[#b5bac1] mb-1.5">Avatar</label>
-            <div class="flex flex-wrap gap-1.5 bg-[#1e1f22] p-2 rounded">
-              ${AVATAR_EMOJIS.map(e => `
-                <button type="button" onclick="document.getElementById('prof-emoji-val').value='${e}'; showToast('Avatar ${e} selecionado')" class="w-8 h-8 rounded hover:bg-[#313338] text-lg cursor-pointer">${e}</button>
-              `).join('')}
+
+          ${!isAudioTab ? `
+            <form onsubmit="handleSaveProfile(event)" class="space-y-4">
+              <div>
+                <label class="block text-[11px] font-bold uppercase text-[#b5bac1] mb-1">Apelido</label>
+                <input id="prof-name" type="text" required maxlength="24" value="${escapeHtml(currentUser.name)}" class="w-full bg-[#1e1f22] text-white rounded px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-[#5865f2]" />
+              </div>
+              <div>
+                <label class="block text-[11px] font-bold uppercase text-[#b5bac1] mb-1">Status</label>
+                <select id="prof-status" class="w-full bg-[#1e1f22] text-white rounded px-3 py-2 text-sm outline-none">
+                  <option value="online" ${currentUser.status === 'online' ? 'selected' : ''}>🟢 Online</option>
+                  <option value="idle" ${currentUser.status === 'idle' ? 'selected' : ''}>🌙 Ausente</option>
+                  <option value="dnd" ${currentUser.status === 'dnd' ? 'selected' : ''}>⛔ Não Perturbe</option>
+                </select>
+              </div>
+              <div>
+                <label class="block text-[11px] font-bold uppercase text-[#b5bac1] mb-1.5">Avatar</label>
+                <div class="flex flex-wrap gap-1.5 bg-[#1e1f22] p-2 rounded">
+                  ${AVATAR_EMOJIS.map(e => `
+                    <button type="button" onclick="document.getElementById('prof-emoji-val').value='${e}'; showToast('Avatar ${e} selecionado')" class="w-8 h-8 rounded hover:bg-[#313338] text-lg cursor-pointer">${e}</button>
+                  `).join('')}
+                </div>
+                <input type="hidden" id="prof-emoji-val" value="${escapeHtml(currentUser.emoji)}" />
+              </div>
+              <div class="bg-[#232428] border border-[#35373c] rounded-lg p-3">
+                <label class="flex items-center justify-between gap-2 cursor-pointer select-none">
+                  <div>
+                    <p class="text-xs font-semibold text-white">Entrar automaticamente ao abrir o site</p>
+                    <p class="text-[11px] text-[#949ba4]">Desmarque para sempre parar na tela de login</p>
+                  </div>
+                  <input id="prof-auto-login" type="checkbox" ${autoLoginChecked ? 'checked' : ''} onchange="setAutoLoginPreference(this.checked)" class="w-4 h-4 accent-[#5865f2] cursor-pointer" />
+                </label>
+              </div>
+              <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[#26272d]">
+                <div class="flex items-center gap-1.5">
+                  <button type="button" onclick="switchAccountKeepSaved()" class="px-3 py-2 rounded bg-[#383a40] hover:bg-[#43464d] text-white text-xs font-semibold cursor-pointer transition">Trocar Conta</button>
+                  <button type="button" onclick="logoutUser()" class="px-3 py-2 rounded bg-[#f23f43]/15 hover:bg-[#f23f43] text-[#f23f43] hover:text-white text-xs font-semibold cursor-pointer transition">Sair</button>
+                </div>
+                <button type="submit" class="px-4 py-2 rounded bg-[#5865f2] hover:bg-[#4752c4] text-white text-xs font-semibold cursor-pointer">Salvar</button>
+              </div>
+            </form>
+          ` : `
+            <div class="space-y-3">
+              <!-- Seletor de Microfone e Teste ao Vivo -->
+              <div class="bg-[#232428] border border-[#35373c] rounded-lg p-3 space-y-2.5">
+                <div>
+                  <label class="block text-[11px] font-bold uppercase text-[#b5bac1] mb-1">🎙️ Dispositivo de Entrada</label>
+                  <select id="audio-device-select" onchange="updateAudioPrefDevice(this.value)" class="w-full bg-[#1e1f22] text-white rounded px-2.5 py-2 text-xs outline-none focus:ring-2 focus:ring-[#5865f2]">
+                    <option value="default">Padrão do Sistema</option>
+                  </select>
+                </div>
+
+                <div class="space-y-1.5">
+                  <div class="flex items-center justify-between">
+                    <span class="text-[11px] text-[#949ba4]">Teste de captação (fale para ver o nível):</span>
+                    <button id="btn-mic-loopback" type="button" onclick="toggleMicLoopbackTest()" class="px-3 py-1.5 rounded bg-[#383a40] hover:bg-[#5865f2] text-white text-xs font-semibold cursor-pointer transition">🎧 Ouvir Minha Voz</button>
+                  </div>
+                  <div class="relative w-full h-3 bg-[#1e1f22] rounded-full overflow-hidden border border-[#35373c]">
+                    <div id="audio-settings-meter" class="h-full bg-[#23a55a] transition-all duration-75" style="width: 0%"></div>
+                    <div id="audio-gate-threshold-marker" title="Linha de corte do Noise Gate" class="absolute inset-y-0 w-0.5 bg-[#f0b232]" style="left: ${gateMarkerPct}%"></div>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Ganho do Microfone -->
+              <div class="bg-[#232428] border border-[#35373c] rounded-lg p-3 space-y-1.5">
+                <div class="flex items-center justify-between">
+                  <span class="text-xs font-semibold text-white">🔊 Volume / Ganho do Microfone</span>
+                  <span id="lbl-audio-micGain" class="text-xs font-mono font-bold text-[#949cf7]">${audioPrefs.micGain}%</span>
+                </div>
+                <input type="range" min="20" max="200" step="5" value="${audioPrefs.micGain}" oninput="updateAudioPrefSlider('micGain', this.value)" class="w-full accent-[#5865f2] cursor-pointer" />
+                <p class="text-[10px] text-[#949ba4]">Acima de 100% amplifica sua voz caso seu microfone seja baixo.</p>
+              </div>
+
+              <!-- Toggles de Melhorias de Áudio -->
+              <div class="bg-[#232428] border border-[#35373c] rounded-lg divide-y divide-[#313338]">
+                <label class="flex items-center justify-between gap-3 p-3 cursor-pointer select-none">
+                  <div>
+                    <p class="text-xs font-semibold text-white">🔇 Supressão de Ruído</p>
+                    <p class="text-[11px] text-[#949ba4]">Remove chiados constantes, ventilador e ruído ambiente</p>
+                  </div>
+                  <input type="checkbox" ${audioPrefs.noiseSuppression ? 'checked' : ''} onchange="updateAudioPrefToggle('noiseSuppression', this.checked)" class="w-4 h-4 accent-[#23a55a] cursor-pointer shrink-0" />
+                </label>
+
+                <label class="flex items-center justify-between gap-3 p-3 cursor-pointer select-none">
+                  <div>
+                    <p class="text-xs font-semibold text-white">✨ Voz Nítida Estúdio (Filtro + Compressor)</p>
+                    <p class="text-[11px] text-[#949ba4]">Corta graves abafados (&lt;90Hz) e nivela gritos e sussurros</p>
+                  </div>
+                  <input type="checkbox" ${audioPrefs.voiceClarity ? 'checked' : ''} onchange="updateAudioPrefToggle('voiceClarity', this.checked)" class="w-4 h-4 accent-[#23a55a] cursor-pointer shrink-0" />
+                </label>
+
+                <label class="flex items-center justify-between gap-3 p-3 cursor-pointer select-none">
+                  <div>
+                    <p class="text-xs font-semibold text-white">🔁 Cancelamento de Eco</p>
+                    <p class="text-[11px] text-[#949ba4]">Impede que a voz dos amigos retorne pelo seu microfone</p>
+                  </div>
+                  <input type="checkbox" ${audioPrefs.echoCancellation ? 'checked' : ''} onchange="updateAudioPrefToggle('echoCancellation', this.checked)" class="w-4 h-4 accent-[#23a55a] cursor-pointer shrink-0" />
+                </label>
+
+                <label class="flex items-center justify-between gap-3 p-3 cursor-pointer select-none">
+                  <div>
+                    <p class="text-xs font-semibold text-white">🎚️ Controle Automático de Ganho (AGC)</p>
+                    <p class="text-[11px] text-[#949ba4]">Ajusta automaticamente o volume do hardware pelo navegador</p>
+                  </div>
+                  <input type="checkbox" ${audioPrefs.autoGainControl ? 'checked' : ''} onchange="updateAudioPrefToggle('autoGainControl', this.checked)" class="w-4 h-4 accent-[#23a55a] cursor-pointer shrink-0" />
+                </label>
+
+                <div class="p-3 space-y-2">
+                  <label class="flex items-center justify-between gap-3 cursor-pointer select-none">
+                    <div>
+                      <p class="text-xs font-semibold text-white">⌨️ Noise Gate (Corte de Teclado / Respiração)</p>
+                      <p class="text-[11px] text-[#949ba4]">Silencia totalmente o microfone abaixo da linha amarela</p>
+                    </div>
+                    <input type="checkbox" ${audioPrefs.noiseGate ? 'checked' : ''} onchange="updateAudioPrefToggle('noiseGate', this.checked)" class="w-4 h-4 accent-[#23a55a] cursor-pointer shrink-0" />
+                  </label>
+                  <div class="pt-1">
+                    <div class="flex items-center justify-between text-[11px] text-[#b5bac1] mb-1">
+                      <span>Sensibilidade do corte (linha amarela)</span>
+                      <span id="lbl-audio-gateThreshold" class="font-mono font-bold text-[#f0b232]">${audioPrefs.gateThreshold}</span>
+                    </div>
+                    <input type="range" min="4" max="38" step="1" value="${audioPrefs.gateThreshold}" oninput="updateAudioPrefSlider('gateThreshold', this.value)" class="w-full accent-[#f0b232] cursor-pointer" />
+                  </div>
+                </div>
+              </div>
+
+              <div class="flex items-center justify-between pt-2 border-t border-[#26272d]">
+                <button type="button" onclick="resetAudioPrefsDefault()" class="px-3 py-2 rounded bg-[#383a40] hover:bg-[#43464d] text-white text-xs font-semibold cursor-pointer">↺ Restaurar Padrão</button>
+                <button type="button" onclick="closeModal()" class="px-4 py-2 rounded bg-[#23a55a] hover:bg-[#1a8245] text-white text-xs font-semibold cursor-pointer">Concluir</button>
+              </div>
             </div>
-            <input type="hidden" id="prof-emoji-val" value="${escapeHtml(currentUser.emoji)}" />
-          </div>
-          <div class="flex items-center justify-between pt-2 border-t border-[#26272d]">
-            <button type="button" onclick="logoutUser()" class="px-3 py-2 rounded bg-[#f23f43]/15 hover:bg-[#f23f43] text-[#f23f43] hover:text-white text-xs font-semibold cursor-pointer transition">Sair da Conta</button>
-            <button type="submit" class="px-4 py-2 rounded bg-[#5865f2] hover:bg-[#4752c4] text-white text-xs font-semibold cursor-pointer">Salvar Alterações</button>
-          </div>
-        </form>
-      `);
+          `}
+        </div>
+      `, 'max-w-lg');
+
+      if (isAudioTab) {
+        setTimeout(() => window.startAudioSettingsMeter(false), 100);
+      }
     };
 
     window.handleSaveProfile = async (e) => {
@@ -3430,11 +4195,16 @@
       const name = document.getElementById('prof-name').value.trim();
       const status = document.getElementById('prof-status').value;
       const emoji = document.getElementById('prof-emoji-val').value;
+      const autoLoginEl = document.getElementById('prof-auto-login');
       if (!name) return;
 
       currentUser.name = name;
       currentUser.status = status;
       currentUser.emoji = emoji;
+
+      if (autoLoginEl) {
+        window.setAutoLoginPreference(autoLoginEl.checked);
+      }
 
       if (isCloudReady) {
         await updateDoc(docPath('users', normUser(currentUser.username)), { name, status, emoji });
