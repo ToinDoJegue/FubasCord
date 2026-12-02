@@ -317,6 +317,25 @@ export function renderVoiceStage() {
     document.getElementById('stage-stop-watch-btn').textContent = isSelfStream ? 'Encerrar Live' : 'Parar de assistir';
     document.getElementById('watch-volume-wrap').classList.toggle('hidden', isSelfStream);
 
+    // Sincroniza seletores de qualidade (Resolução e FPS) respeitando o teto do transmissor
+    const resSel = document.getElementById('stage-res-select');
+    const fpsSel = document.getElementById('stage-fps-select');
+    if (resSel && fpsSel) {
+      const maxRes = Number(streamer.streamMaxRes || 1080);
+      const maxFps = Number(streamer.streamMaxFps || 60);
+
+      const opt1080 = resSel.querySelector('option[value="1080"]');
+      const opt60 = fpsSel.querySelector('option[value="60"]');
+      if (opt1080) opt1080.disabled = !isSelfStream && maxRes < 1080;
+      if (opt60) opt60.disabled = !isSelfStream && maxFps < 60;
+
+      if (!isSelfStream && state.viewerQuality.res === '1080' && maxRes < 1080) state.viewerQuality.res = '720';
+      if (!isSelfStream && state.viewerQuality.fps === '60' && maxFps < 60) state.viewerQuality.fps = '30';
+
+      resSel.value = isSelfStream ? state.streamQuality.res : state.viewerQuality.res;
+      fpsSel.value = isSelfStream ? state.streamQuality.fps : state.viewerQuality.fps;
+    }
+
     const videoEl = document.getElementById('stage-video');
     if (!videoEl.srcObject) {
       if (isSelfStream && state.localScreenStream) {
