@@ -3,7 +3,7 @@
 // =========================================================================
 import { state } from './state.js';
 import { showToast } from './utils.js';
-import { openNetworkModal } from './ui.js';
+import { openNetworkModal } from './modals.js';
 
 export function updateNetworkBadges() {
   const activePing = state.netStats.webrtcRtt ?? state.netStats.githubPing ?? state.netStats.pcPing;
