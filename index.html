@@ -157,7 +157,7 @@
           </div>
           <div>
             <label class="block text-[11px] font-bold uppercase text-[#b5bac1] mb-1">Senha</label>
-            <input id="reg-password" type="password" required minlength="4" placeholder="Mínimo 4 caracteres" class="w-full bg-[#1e1f22] text-white rounded px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-[#5865f2]" />
+            <input id="reg-password" type="password" required minlength="6" placeholder="Mínimo 6 caracteres" class="w-full bg-[#1e1f22] text-white rounded px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-[#5865f2]" />
           </div>
           <div>
             <label class="block text-[11px] font-bold uppercase text-[#b5bac1] mb-1.5">Avatar e Cor</label>
@@ -448,40 +448,55 @@
   <!-- TOAST -->
   <div id="toast" class="fixed bottom-5 right-5 z-50 hidden bg-[#111214] text-white text-xs font-medium px-4 py-2.5 rounded-lg shadow-xl border border-[#2b2d31]"></div>
 
+  <!-- Cliente Socket.IO servido pelo próprio servidor do FubasCord -->
+  <script src="/socket.io/socket.io.js"></script>
   <script type="module">
-    import { initializeApp } from 'https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js';
-    import { getAuth, signInAnonymously, signInWithCustomToken, onAuthStateChanged } from 'https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js';
-    import { getFirestore, collection, doc, setDoc, getDoc, updateDoc, deleteDoc, onSnapshot, addDoc, arrayUnion, arrayRemove, FieldPath } from 'https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js';
-
     // =========================================================================
-    // CONFIGURAÇÃO DO FIREBASE (FubasCord)
+    // CONEXÃO COM O SERVIDOR (Node.js + Postgres no Easypanel)
     // =========================================================================
-    const GITHUB_CONFIG = {
-      apiKey: "AIzaSyD5D9dBV50PY1OJsDtZmufIVbfOyI1Hf7o",
-      authDomain: "fubascord.firebaseapp.com",
-      projectId: "fubascord",
-      storageBucket: "fubascord.firebasestorage.app",
-      messagingSenderId: "445713812896",
-      appId: "1:445713812896:web:aa8bb02b8d36d6021728c5",
-      measurementId: "G-X2K3DHM64D"
-    };
-
-    const APP_ID = typeof __app_id !== 'undefined' ? __app_id : 'fubascord-prod-v1';
-    const firebaseConfig = typeof __firebase_config !== 'undefined'
-      ? JSON.parse(__firebase_config)
-      : (GITHUB_CONFIG.apiKey ? GITHUB_CONFIG : null);
-
-    let db = null;
-    let auth = null;
-    let isCloudReady = false;
+    let socket = null;
+    let isCloudReady = false; // true quando o socket está conectado e os dados iniciais chegaram
 
     const AVATAR_EMOJIS = ['😎', '🦊', '🐱', '🐼', '🐸', '🦁', '🐙', '👾', '🚀', '🎮', '🎧', '🔥'];
     const AVATAR_COLORS = ['#5865f2', '#23a55a', '#f23f43', '#f0b232', '#eb459e', '#00a8fc'];
     const QUICK_EMOJIS = ['😂', '🔥', '❤️', '👍', '👀', '🎉', '💀', '😭', '🤝', '🚀', '💯', '😮', '🤣', '👏'];
-    const DEFAULT_INVITE_CODE = 'FUBA2026';
 
-    const colPath = (colName) => collection(db, 'artifacts', APP_ID, 'public', 'data', colName);
-    const docPath = (colName, id) => doc(db, 'artifacts', APP_ID, 'public', 'data', colName, id);
+    // Chama um evento no servidor e espera a resposta (rejeita com a mensagem de erro do servidor)
+    function api(event, payload = {}) {
+      return new Promise((resolve, reject) => {
+        if (!socket || !socket.connected) {
+          reject(new Error('Sem conexão com o servidor.'));
+          return;
+        }
+        socket.timeout(15000).emit(event, payload, (err, res) => {
+          if (err) return reject(new Error('O servidor demorou para responder.'));
+          if (!res || !res.ok) return reject(new Error(res?.error || 'Erro no servidor.'));
+          resolve(res);
+        });
+      });
+    }
+
+    // Requisições HTTP de login/cadastro (o cookie de sessão é httpOnly, o JavaScript nunca vê o token)
+    async function httpApi(path, body) {
+      const res = await fetch(path, {
+        method: body === undefined ? 'GET' : 'POST',
+        headers: body === undefined ? {} : { 'Content-Type': 'application/json' },
+        body: body === undefined ? undefined : JSON.stringify(body),
+        credentials: 'same-origin'
+      });
+      let data = {};
+      try { data = await res.json(); } catch (e) {}
+      if (!res.ok || !data.ok) {
+        const err = new Error(data.error || `Erro ${res.status}`);
+        err.status = res.status;
+        throw err;
+      }
+      return data;
+    }
+
+    function apiError(err) {
+      showToast(`❌ ${err?.message || 'Erro no servidor.'}`);
+    }
 
     // =========================================================================
     // ESTADO DA APLICAÇÃO
@@ -503,12 +518,8 @@
     let connectedVoiceChannelId = null;
     let connectedVoiceServerId = null;
     let isJoiningVoice = false;
-    let usersLoaded = false;
-    let realtimeStarted = false;
     let hostHealthTimer = null;
-    // Momento LOCAL em que cada voiceState deu sinal de vida (evita depender do relógio dos outros PCs)
-    let voiceStateSeenAt = {};
-    const VOICE_STATE_STALE_MS = 90000;
+    let loadedChannels = new Set(); // canais de texto cujas mensagens já foram carregadas
     let voiceViewMode = 'text';
     let watchingStreamId = null;
     let isSharingScreen = false;
@@ -547,12 +558,10 @@
     let selectedRegEmoji = '😎';
     let selectedRegColor = '#5865f2';
 
-    let presenceHeartbeatTimer = null;
-
     let securityConfig = {
       registrationsOpen: true,
-      inviteCode: DEFAULT_INVITE_CODE,
-      updatedBy: ''
+      inviteCode: '',
+      hasAdmin: false
     };
 
     // =========================================================================
@@ -1071,55 +1080,15 @@
       }
     }
 
-    // Esconde quem parou de mandar heartbeat (ex: fechou o navegador de repente).
-    // Usa o horário LOCAL em que o lastPing mudou, então diferença de relógio entre PCs não afeta.
+    // O servidor tira da sala quem desconecta (fechou a aba / caiu a internet),
+    // então aqui só filtramos estados inválidos.
     function rebuildActiveVoiceStates() {
       const filtered = {};
-      const now = Date.now();
-      const me = currentUser ? normUser(currentUser.username) : '';
       Object.entries(rawVoiceStates).forEach(([key, state]) => {
         if (!state || !state.channelId) return;
-        const seenAt = voiceStateSeenAt[key]?.at ?? now;
-        if (key !== me && now - seenAt > VOICE_STATE_STALE_MS) return;
         filtered[key] = state;
       });
       voiceStatesMap = filtered;
-    }
-
-    function startPresenceHeartbeat() {
-      if (presenceHeartbeatTimer) clearInterval(presenceHeartbeatTimer);
-      presenceHeartbeatTimer = setInterval(async () => {
-        if (!currentUser || !isCloudReady) return;
-        const me = normUser(currentUser.username);
-        const now = Date.now();
-
-        updateDoc(docPath('users', me), { status: currentUser.status || 'online', lastSeen: now }).catch(() => {});
-
-        if (connectedVoiceChannelId && !isJoiningVoice) {
-          setDoc(docPath('voiceStates', me), {
-            username: me,
-            name: currentUser.name,
-            emoji: currentUser.emoji,
-            color: currentUser.color,
-            serverId: connectedVoiceServerId || activeServerId,
-            channelId: connectedVoiceChannelId,
-            isMuted,
-            isDeafened,
-            isStreaming: isSharingScreen,
-            lastPing: now
-          }, { merge: true }).catch(() => {});
-        }
-
-        const prevVoiceJson = JSON.stringify(voiceStatesMap);
-        rebuildActiveVoiceStates();
-        if (connectedVoiceChannelId) syncWebRTCPeers();
-        if (JSON.stringify(voiceStatesMap) !== prevVoiceJson) {
-          renderChannels();
-          renderMembers();
-          renderVoiceStage();
-          updateLiveJumpBanner();
-        }
-      }, 8000);
     }
 
     function updateNetworkBadges() {
@@ -1762,20 +1731,14 @@
       if (!target || target === normUser(currentUser.username)) return;
 
       const targetName = voiceStatesMap[target]?.name || usersMap[target]?.name || target;
-      delete rawVoiceStates[target];
-      rebuildActiveVoiceStates();
-      destroyPeerEntry(target);
-
-      if (isCloudReady) {
-        await deleteDoc(docPath('voiceStates', target)).catch(() => {});
+      try {
+        await api('admin:kick', { username: target });
+      } catch (err) {
+        apiError(err);
+        return;
       }
-
-      renderChannels();
-      renderMembers();
-      renderVoiceStage();
-      updateLiveJumpBanner();
       if (!document.getElementById('modal-overlay').classList.contains('hidden')) {
-        openNetworkModal();
+        setTimeout(() => openNetworkModal(), 300);
       }
       showToast(`👢 ${targetName} foi desconectado da sala de voz.`);
     };
@@ -1792,17 +1755,15 @@
       const targetUser = usersMap[target];
       if (!targetUser) return;
 
-      const nextIsAdmin = !Boolean(targetUser.isAdmin);
-      targetUser.isAdmin = nextIsAdmin;
-
-      if (isCloudReady) {
-        await updateDoc(docPath('users', target), { isAdmin: nextIsAdmin }).catch(() => {});
+      let nextIsAdmin;
+      try {
+        ({ isAdmin: nextIsAdmin } = await api('admin:promote', { username: target }));
+      } catch (err) {
+        apiError(err);
+        return;
       }
-
-      renderMembers();
-      renderChannels();
       if (!document.getElementById('modal-overlay').classList.contains('hidden')) {
-        openNetworkModal();
+        setTimeout(() => openNetworkModal(), 300);
       }
       showToast(nextIsAdmin
         ? `👑 ${targetUser.name} agora é Administrador!`
@@ -1843,21 +1804,13 @@
     window.confirmAdminDeleteUser = async (target) => {
       if (!isCurrentUserAdmin()) return;
       const targetUser = usersMap[target];
-      delete usersMap[target];
-      delete rawVoiceStates[target];
-      rebuildActiveVoiceStates();
-      destroyPeerEntry(target);
-
-      if (isCloudReady) {
-        await deleteDoc(docPath('voiceStates', target)).catch(() => {});
-        await deleteDoc(docPath('users', target)).catch(() => {});
+      try {
+        await api('admin:deleteUser', { username: target });
+      } catch (err) {
+        apiError(err);
+        return;
       }
-
       window.closeModal();
-      renderChannels();
-      renderMembers();
-      renderVoiceStage();
-      updateLiveJumpBanner();
       showToast(`🗑️ Perfil de ${targetUser?.name || target} (@${target}) excluído com sucesso!`);
     };
 
@@ -1934,17 +1887,17 @@
         : 'Site sem HTTPS! O navegador bloqueia microfone e tela em HTTP.');
 
       setCheck('firebase', 'loading', 'Medindo resposta do servidor em tempo real...');
-      if (isCloudReady && db) {
+      {
         const t0 = performance.now();
         try {
-          await getDoc(docPath('settings', 'security'));
+          // Logado: mede pelo canal em tempo real. Na tela de login: mede pela API HTTP (inclui o banco).
+          if (socket && socket.connected) await api('ping:check');
+          else await httpApi('/api/health');
           const ms = Math.round(performance.now() - t0);
-          setCheck('firebase', ms < 450 ? 'ok' : 'warn', `Servidor conectado (${ms}ms de resposta)`);
+          setCheck('firebase', ms < 450 ? 'ok' : 'warn', `Servidor e banco de dados respondendo (${ms}ms)`);
         } catch (e) {
-          setCheck('firebase', 'err', 'Falha ao ler banco de dados (verifique restrição de API Key)');
+          setCheck('firebase', 'err', 'Servidor ou banco de dados fora do ar. Avise o Admin.');
         }
-      } else {
-        setCheck('firebase', 'err', 'Não conectado ao Firebase.');
       }
 
       setCheck('mic', 'loading', 'Solicitando acesso ao microfone...');
@@ -2013,7 +1966,7 @@
 
             <div class="bg-[#232428] border border-[#35373c] rounded-lg p-3">
               <div class="flex items-center justify-between">
-                <span class="text-xs font-bold text-white">2. Servidor em Tempo Real (Firebase)</span>
+                <span class="text-xs font-bold text-white">2. Servidor em Tempo Real (FubasCord + Postgres)</span>
                 <span id="diag-badge-firebase" class="px-2 py-0.5 rounded text-[11px] font-bold bg-[#35373c] text-[#b5bac1]">Aguardando</span>
               </div>
               <p id="diag-desc-firebase" class="text-[11px] text-[#949ba4] mt-1">Sincronização das salas, chat e sinalização da chamada.</p>
@@ -2119,19 +2072,13 @@
       return safe;
     }
 
-    async function hashPassword(pw) {
-      const data = new TextEncoder().encode('fubascord_salt_' + pw);
-      const buf = await crypto.subtle.digest('SHA-256', data);
-      return Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, '0')).join('');
-    }
-
+    // Só muda a tela: quem realmente bloqueia o cadastro é o servidor.
     function applyRegistrationLockUI() {
       const closedBanner = document.getElementById('register-closed-banner');
       const fieldsWrap = document.getElementById('register-fields-wrap');
       if (!closedBanner || !fieldsWrap) return;
 
-      const hasAnyAdmin = Object.values(usersMap).some(u => u && u.isAdmin === true);
-      const isClosed = hasAnyAdmin && securityConfig.registrationsOpen === false;
+      const isClosed = securityConfig.hasAdmin && securityConfig.registrationsOpen === false;
 
       if (isClosed) {
         closedBanner.classList.remove('hidden');
@@ -2143,269 +2090,279 @@
     }
 
     // =========================================================================
-    // INICIALIZAÇÃO DO FIREBASE E LISTENERS EM TEMPO REAL
+    // INICIALIZAÇÃO: SESSÃO (COOKIE) + CONEXÃO EM TEMPO REAL COM O SERVIDOR
     // =========================================================================
-    async function initBackend() {
-      renderAuthPickers();
+    let pendingVoiceRejoin = null;
+
+    function setSyncBadge(state, text) {
       const syncDot = document.getElementById('sync-dot');
       const syncText = document.getElementById('sync-text');
+      const color = state === 'ok' ? '#23a55a' : (state === 'err' ? '#f23f43' : '#f0b232');
+      if (syncDot) syncDot.className = `w-2 h-2 rounded-full bg-[${color}]`;
+      if (syncDot) syncDot.style.backgroundColor = color;
+      if (syncText) syncText.textContent = text;
+    }
 
-      if (!firebaseConfig) {
-        syncDot.className = 'w-2 h-2 rounded-full bg-[#f23f43]';
-        syncText.textContent = 'Modo Local (configure GITHUB_CONFIG para online)';
-        seedLocalFallback();
-        restoreSavedSession();
+    async function refreshPublicStatus() {
+      try {
+        const status = await httpApi('/api/public-status');
+        securityConfig.registrationsOpen = status.registrationsOpen;
+        securityConfig.hasAdmin = status.hasAdmin;
+        applyRegistrationLockUI();
+        setSyncBadge('ok', 'Servidor online');
+      } catch (err) {
+        setSyncBadge('err', 'Servidor fora do ar. Tente de novo em instantes.');
+      }
+    }
+
+    async function initBackend() {
+      renderAuthPickers();
+      setSyncBadge('loading', 'Conectando ao servidor...');
+      await refreshPublicStatus();
+      startNetworkMonitor();
+      await restoreSavedSession();
+    }
+
+    function connectRealtime() {
+      if (socket) return;
+      if (typeof window.io !== 'function') {
+        showToast('❌ Não foi possível carregar o cliente de tempo real.');
         return;
       }
+      socket = window.io({ withCredentials: true });
 
-      try {
-        const app = initializeApp(firebaseConfig);
-        auth = getAuth(app);
-        db = getFirestore(app);
-
-        if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
-          await signInWithCustomToken(auth, __initial_auth_token);
-        } else {
-          await signInAnonymously(auth);
-        }
-
-        onAuthStateChanged(auth, async (user) => {
-          if (!user) return;
-          isCloudReady = true;
-          syncDot.className = 'w-2 h-2 rounded-full bg-[#23a55a]';
-          syncText.textContent = 'Conectado ao servidor em tempo real';
-          // onAuthStateChanged pode disparar mais de uma vez: inicializa só uma vez
-          if (realtimeStarted) return;
-          realtimeStarted = true;
-          await ensureDefaultServer();
-          await ensureSecuritySettings();
-          startRealtimeListeners();
-          startNetworkMonitor();
-          startPresenceHeartbeat();
-          restoreSavedSession();
-        });
-      } catch (err) {
-        console.error(err);
-        syncDot.className = 'w-2 h-2 rounded-full bg-[#f23f43]';
-        syncText.textContent = 'Erro ao conectar no servidor';
-      }
-    }
-
-    async function ensureDefaultServer() {
-      const srvRef = docPath('servers', 'srv-geral');
-      const snap = await getDoc(srvRef);
-      if (!snap.exists()) {
-        await setDoc(srvRef, {
-          id: 'srv-geral',
-          name: 'Q.G. da Galera',
-          icon: '🎮',
-          channels: [
-            { id: 'ch-geral', name: 'geral', type: 'text', topic: 'Bate-papo principal da galera' },
-            { id: 'ch-clips', name: 'clipes-e-prints', type: 'text', topic: 'Mande imagens, memes e prints' },
-            { id: 'vc-sala1', name: 'Sala Principal', type: 'voice' },
-            { id: 'vc-chill', name: 'AFK / De Boa', type: 'voice' }
-          ]
-        });
-        await addDoc(colPath('messages'), {
-          channelId: 'ch-geral',
-          authorId: 'system',
-          authorName: 'FubasCord Bot',
-          authorEmoji: '🤖',
-          authorColor: '#5865f2',
-          text: 'Bem-vindos ao **FubasCord**! Clique em **🩺 Checklist** no topo se quiser testar seu microfone e conexão antes de entrar na **Sala Principal**.',
-          timestamp: Date.now()
-        });
-      }
-    }
-
-    async function ensureSecuritySettings() {
-      const secRef = docPath('settings', 'security');
-      const snap = await getDoc(secRef);
-      if (!snap.exists()) {
-        await setDoc(secRef, {
-          registrationsOpen: true,
-          inviteCode: DEFAULT_INVITE_CODE,
-          updatedBy: 'system'
-        });
-      } else {
-        const d = snap.data();
-        securityConfig = {
-          registrationsOpen: d.registrationsOpen !== false,
-          inviteCode: (d.inviteCode || DEFAULT_INVITE_CODE).toUpperCase(),
-          updatedBy: d.updatedBy || ''
-        };
-      }
-      applyRegistrationLockUI();
-    }
-
-    function startRealtimeListeners() {
-      onSnapshot(docPath('settings', 'security'), (snap) => {
-        if (snap.exists()) {
-          const d = snap.data();
-          securityConfig = {
-            registrationsOpen: d.registrationsOpen !== false,
-            inviteCode: (d.inviteCode || DEFAULT_INVITE_CODE).toUpperCase(),
-            updatedBy: d.updatedBy || ''
-          };
-          applyRegistrationLockUI();
+      socket.on('connect', async () => {
+        try {
+          const data = await api('bootstrap');
+          isCloudReady = true; // antes do applyBootstrap: ele já carrega as mensagens do canal aberto
+          applyBootstrap(data);
+          setSyncBadge('ok', 'Conectado ao servidor em tempo real');
+          if (pendingVoiceRejoin) {
+            const target = pendingVoiceRejoin;
+            pendingVoiceRejoin = null;
+            if (serversMap[target.serverId]) {
+              activeServerId = target.serverId;
+              await window.joinVoiceChannel(target.channelId);
+              showToast('🔄 Reconectado à sala de voz.');
+            }
+          }
+        } catch (err) {
+          apiError(err);
         }
       });
 
-      onSnapshot(docPath('settings', 'network'), (snap) => {
-        if (snap.exists()) {
-          const data = snap.data();
-          netConfig = { ...netConfig, ...data };
-          checkHostsHealth(false);
+      socket.on('disconnect', (reason) => {
+        isCloudReady = false;
+        if (reason === 'io client disconnect') return;
+        setSyncBadge('loading', 'Reconectando ao servidor...');
+        // O servidor tira da sala quem cai; ao voltar, entramos de novo automaticamente
+        if (connectedVoiceChannelId) {
+          pendingVoiceRejoin = { serverId: connectedVoiceServerId, channelId: connectedVoiceChannelId };
+          leaveVoiceLocally(null);
         }
+        if (currentUser) showToast('⚠️ Conexão com o servidor perdida. Reconectando...');
       });
 
-      onSnapshot(colPath('users'), (snap) => {
-        const nextUsers = {};
-        snap.forEach(d => {
-          const u = d.data();
-          const key = normUser(u.username || d.id);
-          nextUsers[key] = { ...u, username: key };
-        });
+      socket.on('connect_error', (err) => {
+        if (err?.message === 'unauthorized') handleSessionLost();
+      });
 
-        const prevJson = JSON.stringify(usersMap);
-        usersMap = nextUsers;
-        usersLoaded = true;
+      socket.on('users', applyUsers);
+      socket.on('servers', applyServers);
+      socket.on('voice:states', applyVoiceStates);
+
+      socket.on('security', (sec) => {
+        securityConfig.registrationsOpen = sec.registrationsOpen;
+        securityConfig.inviteCode = sec.inviteCode || '';
         applyRegistrationLockUI();
-        rebuildActiveVoiceStates();
-
-        if (currentUser) {
-          const meKey = normUser(currentUser.username);
-          if (!usersMap[meKey] && Object.keys(usersMap).length > 0) {
-            showToast('Sua conta foi removida pelo administrador.');
-            window.logoutUser();
-            return;
-          }
-          if (usersMap[meKey]) {
-            currentUser = usersMap[meKey];
-            renderMeBar();
-          }
-        }
-
-        if (JSON.stringify(usersMap) !== prevJson) {
-          renderMembers();
-          renderChannels();
-          renderMessages();
-        }
       });
 
-      onSnapshot(colPath('servers'), (snap) => {
-        serversMap = {};
-        snap.forEach(d => { serversMap[d.id] = d.data(); });
-        if (!serversMap[activeServerId]) {
-          const first = Object.keys(serversMap)[0];
-          if (first) activeServerId = first;
+      socket.on('network', (net) => {
+        netConfig = { ...netConfig, ...net };
+        checkHostsHealth(false);
+      });
+
+      socket.on('message:new', (msg) => {
+        if (!loadedChannels.has(msg.channelId)) return;
+        if (messagesList.some(m => m.id === msg.id)) return;
+        messagesList.push(msg);
+        if (msg.channelId === activeChannelId) renderMessages();
+      });
+
+      socket.on('message:deleted', ({ id }) => {
+        const before = messagesList.length;
+        messagesList = messagesList.filter(m => m.id !== id);
+        if (messagesList.length !== before) renderMessages();
+      });
+
+      socket.on('message:reactions', ({ id, reactions }) => {
+        const msg = messagesList.find(m => m.id === id);
+        if (!msg) return;
+        msg.reactions = reactions || {};
+        if (msg.channelId === activeChannelId) renderMessages();
+      });
+
+      // Processa os sinais WebRTC um de cada vez, na ordem em que chegaram
+      let signalQueue = Promise.resolve();
+      socket.on('rtc:signal', (sig) => {
+        signalQueue = signalQueue.then(() => handleIncomingSignal(sig)).catch(err => {
+          logNetEvent('ERROR', `Sinal WebRTC: ${err.message}`);
+        });
+      });
+
+      socket.on('voice:kicked', ({ reason }) => {
+        leaveVoiceLocally(reason === 'admin'
+          ? '⚠️ Você foi desconectado da sala de voz pelo Admin.'
+          : '⚠️ Você entrou na sala de voz em outra aba ou dispositivo.');
+      });
+
+      socket.on('force:logout', () => {
+        showToast('Sua conta foi removida pelo administrador.');
+        window.logoutUser();
+      });
+    }
+
+    function disconnectRealtime() {
+      if (socket) {
+        socket.removeAllListeners();
+        socket.disconnect();
+        socket = null;
+      }
+      isCloudReady = false;
+      pendingVoiceRejoin = null;
+    }
+
+    function applyBootstrap(data) {
+      currentUser = data.me;
+      RTC_CONFIG.iceServers = Array.isArray(data.iceServers) && data.iceServers.length ? data.iceServers : RTC_CONFIG.iceServers;
+      securityConfig.registrationsOpen = data.security.registrationsOpen;
+      securityConfig.inviteCode = data.security.inviteCode || '';
+      netConfig = { ...netConfig, ...(data.network || {}) };
+      // Recarrega as mensagens (pode ter perdido alguma enquanto estava desconectado)
+      loadedChannels = new Set();
+      messagesList = [];
+      applyUsers(data.users);
+      applyServers(data.servers);
+      applyVoiceStates(data.voiceStates || {});
+      renderAll();
+      checkHostsHealth(false);
+    }
+
+    function applyUsers(list) {
+      const nextUsers = {};
+      (list || []).forEach(u => {
+        const key = normUser(u.username);
+        nextUsers[key] = { ...u, username: key };
+      });
+      const prevJson = JSON.stringify(usersMap);
+      usersMap = nextUsers;
+      securityConfig.hasAdmin = Object.values(usersMap).some(u => u.isAdmin);
+
+      if (currentUser) {
+        const meKey = normUser(currentUser.username);
+        if (usersMap[meKey]) {
+          currentUser = usersMap[meKey];
+          renderMeBar();
         }
+      }
+      if (JSON.stringify(usersMap) !== prevJson) {
+        renderMembers();
+        renderChannels();
+        renderMessages();
+      }
+    }
+
+    function applyServers(list) {
+      serversMap = {};
+      (list || []).forEach(s => { serversMap[s.id] = s; });
+      if (!serversMap[activeServerId]) {
+        const first = Object.keys(serversMap)[0];
+        if (first) activeServerId = first;
+      }
+      renderServers();
+      renderChannels();
+    }
+
+    function applyVoiceStates(map) {
+      rawVoiceStates = {};
+      Object.entries(map || {}).forEach(([key, v]) => {
+        const k = normUser(v.username || key);
+        rawVoiceStates[k] = { ...v, username: k };
+      });
+
+      const prevVoiceJson = JSON.stringify(voiceStatesMap);
+      const prevRoomPeers = getRoomPeerKeys(connectedVoiceChannelId);
+      rebuildActiveVoiceStates();
+
+      // Toca som quando outro membro entra ou sai da sala em que estou
+      if (connectedVoiceChannelId && currentUser && !isJoiningVoice) {
+        const nextRoomPeers = getRoomPeerKeys(connectedVoiceChannelId);
+        const someoneJoined = [...nextRoomPeers].some(k => !prevRoomPeers.has(k));
+        const someoneLeft = [...prevRoomPeers].some(k => !nextRoomPeers.has(k));
+        if (someoneJoined) playVoiceEventSound('join');
+        else if (someoneLeft) playVoiceEventSound('leave');
+      }
+
+      if (watchingStreamId && (!voiceStatesMap[watchingStreamId] || !voiceStatesMap[watchingStreamId].isStreaming)) {
+        showToast('A transmissão de tela foi encerrada.');
+        watchingStreamId = null;
+        const videoEl = document.getElementById('stage-video');
+        if (videoEl) videoEl.srcObject = null;
+      }
+
+      if (connectedVoiceChannelId && currentUser) {
+        syncWebRTCPeers();
+      }
+
+      if (JSON.stringify(voiceStatesMap) !== prevVoiceJson) {
         renderServers();
         renderChannels();
-      });
-
-      onSnapshot(colPath('messages'), (snap) => {
-        const list = [];
-        snap.forEach(d => list.push({ id: d.id, ...d.data() }));
-        list.sort((a, b) => (a.timestamp || 0) - (b.timestamp || 0));
-        messagesList = list;
-        renderMessages();
-      });
-
-      onSnapshot(colPath('voiceStates'), (snap) => {
-        rawVoiceStates = {};
-        const seenNow = Date.now();
-        snap.forEach(d => {
-          const v = d.data();
-          const key = normUser(v.username || d.id);
-          rawVoiceStates[key] = { ...v, username: key };
-          const pingMark = `${v.lastPing || ''}|${v.channelId || ''}|${v.isMuted}|${v.isStreaming}`;
-          if (!voiceStateSeenAt[key] || voiceStateSeenAt[key].mark !== pingMark) {
-            voiceStateSeenAt[key] = { mark: pingMark, at: seenNow };
-          }
-        });
-        Object.keys(voiceStateSeenAt).forEach(k => {
-          if (!rawVoiceStates[k]) delete voiceStateSeenAt[k];
-        });
-
-        const prevVoiceJson = JSON.stringify(voiceStatesMap);
-        const prevRoomPeers = getRoomPeerKeys(connectedVoiceChannelId);
-        rebuildActiveVoiceStates();
-
-        // Toca som quando outro membro entra ou sai da sala em que estou
-        if (connectedVoiceChannelId && currentUser && !isJoiningVoice) {
-          const nextRoomPeers = getRoomPeerKeys(connectedVoiceChannelId);
-          const someoneJoined = [...nextRoomPeers].some(k => !prevRoomPeers.has(k));
-          const someoneLeft = [...prevRoomPeers].some(k => !nextRoomPeers.has(k));
-          if (someoneJoined) playVoiceEventSound('join');
-          else if (someoneLeft) playVoiceEventSound('leave');
-        }
-
-        if (connectedVoiceChannelId && currentUser && !isJoiningVoice) {
-          const me = normUser(currentUser.username);
-          if (!rawVoiceStates[me]) {
-            if (isSharingScreen) stopScreenShare(true);
-            closeAllWebRTC();
-            connectedVoiceChannelId = null;
-            connectedVoiceServerId = null;
-            watchingStreamId = null;
-            voiceViewMode = 'text';
-            document.getElementById('voice-connected-panel').classList.add('hidden');
-            showToast('⚠️ Você foi desconectado da sala de voz pelo Admin.');
-          }
-        }
-
-        if (watchingStreamId && (!voiceStatesMap[watchingStreamId] || !voiceStatesMap[watchingStreamId].isStreaming)) {
-          showToast('A transmissão de tela foi encerrada.');
-          watchingStreamId = null;
-          const videoEl = document.getElementById('stage-video');
-          if (videoEl) videoEl.srcObject = null;
-        }
-
-        if (connectedVoiceChannelId && currentUser) {
-          syncWebRTCPeers();
-        }
-
-        if (JSON.stringify(voiceStatesMap) !== prevVoiceJson) {
-          renderChannels();
-          renderMembers();
-          renderVoiceStage();
-          updateLiveJumpBanner();
-        }
-      });
-
-      onSnapshot(colPath('webrtcSignals'), (snap) => {
-        if (!currentUser) return;
-        const me = normUser(currentUser.username);
-        snap.docChanges().forEach(async (change) => {
-          if (change.type !== 'added') return;
-          const sig = change.doc.data();
-          if (normUser(sig.to) !== me) return;
-          await handleIncomingSignal(change.doc.id, sig);
-        });
-      });
-
-      const cleanupOnLeave = () => {
-        if (currentUser && isCloudReady) {
-          const me = normUser(currentUser.username);
-          updateDoc(docPath('users', me), { status: 'offline' }).catch(() => {});
-          deleteDoc(docPath('voiceStates', me)).catch(() => {});
-        }
-      };
-      window.addEventListener('pagehide', cleanupOnLeave);
-      window.addEventListener('beforeunload', cleanupOnLeave);
+        renderMembers();
+        renderVoiceStage();
+        updateLiveJumpBanner();
+      }
     }
 
-    function seedLocalFallback() {
-      serversMap['srv-geral'] = {
-        id: 'srv-geral',
-        name: 'Q.G. da Galera',
-        icon: '🎮',
-        channels: [
-          { id: 'ch-geral', name: 'geral', type: 'text', topic: 'Bate-papo principal da galera' },
-          { id: 'vc-sala1', name: 'Sala Principal', type: 'voice' }
-        ]
-      };
+    // Sai da call só neste navegador (o servidor já tirou o usuário da sala)
+    function leaveVoiceLocally(toastText) {
+      if (!connectedVoiceChannelId) return;
+      if (isSharingScreen) stopScreenShare(true);
+      closeAllWebRTC();
+      connectedVoiceChannelId = null;
+      connectedVoiceServerId = null;
+      watchingStreamId = null;
+      voiceViewMode = 'text';
+      document.getElementById('voice-connected-panel').classList.add('hidden');
+      renderChannels();
+      renderVoiceStage();
+      updateLiveJumpBanner();
+      if (toastText) showToast(toastText);
+    }
+
+    // Carrega as últimas mensagens de um canal de texto (uma vez por canal)
+    async function ensureChannelMessagesLoaded(channelId) {
+      if (!channelId || !isCloudReady || loadedChannels.has(channelId)) return;
+      loadedChannels.add(channelId);
+      try {
+        const { messages } = await api('messages:list', { channelId });
+        const known = new Set(messagesList.map(m => m.id));
+        messagesList = messagesList
+          .concat((messages || []).filter(m => !known.has(m.id)))
+          .sort((a, b) => Number(a.id) - Number(b.id));
+        if (channelId === activeChannelId) renderMessages();
+      } catch (err) {
+        loadedChannels.delete(channelId);
+        apiError(err);
+      }
+    }
+
+    function handleSessionLost() {
+      disconnectRealtime();
+      if (connectedVoiceChannelId) leaveVoiceLocally(null);
+      currentUser = null;
+      document.getElementById('app').classList.add('hidden');
+      document.getElementById('auth-screen').classList.remove('hidden');
+      showToast('Sua sessão expirou. Entre novamente.');
     }
 
     // =========================================================================
@@ -2429,124 +2386,88 @@
       document.getElementById('form-register').classList.toggle('hidden', isLogin);
       document.getElementById('tab-login').className = `py-1.5 text-sm font-semibold rounded-md transition cursor-pointer ${isLogin ? 'bg-[#5865f2] text-white' : 'text-[#b5bac1] hover:text-white'}`;
       document.getElementById('tab-register').className = `py-1.5 text-sm font-semibold rounded-md transition cursor-pointer ${!isLogin ? 'bg-[#5865f2] text-white' : 'text-[#b5bac1] hover:text-white'}`;
-      if (!isLogin) applyRegistrationLockUI();
+      if (!isLogin) refreshPublicStatus();
     };
+
+    function setButtonBusy(id, busy, busyText) {
+      const btn = document.getElementById(id);
+      if (!btn) return;
+      if (busy) {
+        btn.dataset.label = btn.textContent;
+        btn.textContent = busyText;
+        btn.disabled = true;
+        btn.classList.add('opacity-60');
+      } else {
+        btn.textContent = btn.dataset.label || btn.textContent;
+        btn.disabled = false;
+        btn.classList.remove('opacity-60');
+      }
+    }
 
     window.handleRegister = async (e) => {
       e.preventDefault();
       const errEl = document.getElementById('reg-error');
       errEl.classList.add('hidden');
-
-      // Evita virar Admin "por engano" ou validar o convite padrão antes do servidor carregar
-      if (firebaseConfig && (!isCloudReady || !usersLoaded)) {
-        errEl.textContent = 'Ainda conectando ao servidor... aguarde alguns segundos e tente de novo.';
+      setButtonBusy('btn-reg-submit', true, 'Criando conta...');
+      try {
+        const res = await httpApi('/api/register', {
+          inviteCode: document.getElementById('reg-invite-code').value,
+          name: document.getElementById('reg-name').value,
+          username: document.getElementById('reg-username').value,
+          password: document.getElementById('reg-password').value,
+          emoji: selectedRegEmoji,
+          color: selectedRegColor,
+          remember: true
+        });
+        completeSignIn(res.user, true, false);
+        showToast(res.isFirstUser
+          ? '👑 Conta Admin criada! Veja o código de convite em 📡 Rede > Painel Admin.'
+          : `Conta criada! Bem-vindo ao FubasCord, ${res.user.name}!`);
+      } catch (err) {
+        errEl.textContent = err.message;
         errEl.classList.remove('hidden');
-        return;
+        refreshPublicStatus();
+      } finally {
+        setButtonBusy('btn-reg-submit', false);
       }
-
-      const hasAnyAdmin = Object.values(usersMap).some(u => u && u.isAdmin === true);
-      if (hasAnyAdmin && securityConfig.registrationsOpen === false) {
-        errEl.textContent = 'O administrador fechou novos cadastros neste servidor.';
-        errEl.classList.remove('hidden');
-        applyRegistrationLockUI();
-        return;
-      }
-
-      const enteredCode = document.getElementById('reg-invite-code').value.trim().toUpperCase();
-      const expectedCode = (securityConfig.inviteCode || DEFAULT_INVITE_CODE).toUpperCase();
-      if (enteredCode !== expectedCode) {
-        errEl.textContent = 'Código de convite inválido! Peça o código secreto ao Admin do grupo.';
-        errEl.classList.remove('hidden');
-        return;
-      }
-
-      const name = document.getElementById('reg-name').value.trim();
-      const username = normUser(document.getElementById('reg-username').value).replace(/[^a-z0-9._-]/g, '');
-      const password = document.getElementById('reg-password').value;
-
-      if (!name || username.length < 2) {
-        errEl.textContent = 'Escolha um @usuário válido (mínimo 2 letras/números).';
-        errEl.classList.remove('hidden');
-        return;
-      }
-
-      const passwordHash = await hashPassword(password);
-      const isFirstUser = Object.keys(usersMap).length === 0;
-
-      const userData = {
-        username,
-        name,
-        passwordHash,
-        emoji: selectedRegEmoji,
-        color: selectedRegColor,
-        status: 'online',
-        isAdmin: isFirstUser,
-        createdAt: Date.now(),
-        lastSeen: Date.now()
-      };
-
-      if (isCloudReady) {
-        const uRef = docPath('users', username);
-        const existing = await getDoc(uRef);
-        if (existing.exists()) {
-          errEl.textContent = 'Esse @usuário já está em uso. Escolha outro ou faça login.';
-          errEl.classList.remove('hidden');
-          return;
-        }
-        await setDoc(uRef, userData);
-      } else {
-        if (usersMap[username]) {
-          errEl.textContent = 'Esse @usuário já existe.';
-          errEl.classList.remove('hidden');
-          return;
-        }
-        usersMap[username] = userData;
-      }
-
-      completeSignIn(userData, true);
-      showToast(isFirstUser
-        ? `Conta Admin criada! Código de convite ativo: ${expectedCode}`
-        : `Conta criada! Bem-vindo ao FubasCord, ${name}!`);
     };
 
     window.handleLogin = async (e) => {
       e.preventDefault();
       const errEl = document.getElementById('login-error');
       errEl.classList.add('hidden');
-
-      const username = normUser(document.getElementById('login-username').value);
-      const password = document.getElementById('login-password').value;
-      const passwordHash = await hashPassword(password);
-
-      let foundUser = usersMap[username];
-      if (!foundUser && isCloudReady) {
-        const snap = await getDoc(docPath('users', username));
-        if (snap.exists()) foundUser = snap.data();
-      }
-
-      if (!foundUser) {
-        errEl.textContent = 'Usuário não encontrado. Crie uma conta na aba ao lado.';
+      setButtonBusy('btn-login-submit', true, 'Entrando...');
+      try {
+        const res = await httpApi('/api/login', {
+          username: document.getElementById('login-username').value,
+          password: document.getElementById('login-password').value,
+          remember: true
+        });
+        const autoLogin = Boolean(document.getElementById('login-auto-signin')?.checked);
+        const isFirstDeviceVisit = !localStorage.getItem('fubascord_diag_done');
+        document.getElementById('login-password').value = '';
+        completeSignIn(res.user, isFirstDeviceVisit, autoLogin);
+        showToast(`Bem-vindo de volta, ${res.user.name}!`);
+      } catch (err) {
+        errEl.textContent = err.message;
         errEl.classList.remove('hidden');
-        return;
+      } finally {
+        setButtonBusy('btn-login-submit', false);
       }
-
-      if (foundUser.passwordHash !== passwordHash) {
-        errEl.textContent = 'Senha incorreta. Tente novamente.';
-        errEl.classList.remove('hidden');
-        return;
-      }
-
-      foundUser.username = username;
-      foundUser.status = 'online';
-      if (isCloudReady) {
-        await updateDoc(docPath('users', username), { status: 'online', lastSeen: Date.now() });
-      }
-
-      const autoLogin = Boolean(document.getElementById('login-auto-signin')?.checked);
-      const isFirstDeviceVisit = !localStorage.getItem('fubascord_diag_done');
-      completeSignIn(foundUser, isFirstDeviceVisit, autoLogin);
-      showToast(`Bem-vindo de volta, ${foundUser.name}!`);
     };
+
+    // Guarda só dados de exibição da última conta (nada secreto: a sessão fica no cookie httpOnly)
+    function saveLastAccount(user, autoLogin) {
+      try {
+        localStorage.setItem('fubascord_session', JSON.stringify({
+          username: normUser(user.username),
+          name: user.name,
+          emoji: user.emoji,
+          color: user.color,
+          autoLogin: Boolean(autoLogin)
+        }));
+      } catch (e) {}
+    }
 
     function completeSignIn(user, openChecklist = false, autoLogin = false) {
       const normalized = { ...user, username: normUser(user.username) };
@@ -2554,14 +2475,11 @@
       pendingSavedUser = null;
       usersMap[normalized.username] = normalized;
       loadUserAudioPrefs();
-      localStorage.setItem('fubascord_session', JSON.stringify({
-        username: normalized.username,
-        passwordHash: normalized.passwordHash,
-        autoLogin: Boolean(autoLogin)
-      }));
+      saveLastAccount(normalized, autoLogin);
       document.getElementById('auth-screen').classList.add('hidden');
       document.getElementById('app').classList.remove('hidden');
       renderAll();
+      connectRealtime();
 
       if (openChecklist) {
         localStorage.setItem('fubascord_diag_done', '1');
@@ -2584,84 +2502,69 @@
 
     window.continueSavedSession = async () => {
       if (!pendingSavedUser) return;
-      const u = pendingSavedUser;
-      const uname = normUser(u.username);
-      u.username = uname;
-      u.status = 'online';
-      if (isCloudReady) {
-        await updateDoc(docPath('users', uname), { status: 'online', lastSeen: Date.now() }).catch(() => {});
+      try {
+        // Confere se o cookie de sessão ainda vale
+        const { user } = await httpApi('/api/session');
+        const autoLogin = Boolean(document.getElementById('login-auto-signin')?.checked);
+        completeSignIn(user, false, autoLogin);
+        showToast(`Bem-vindo de volta, ${user.name}!`);
+      } catch (err) {
+        pendingSavedUser = null;
+        document.getElementById('saved-session-card')?.classList.add('hidden');
+        showToast('Sessão expirada. Entre com usuário e senha.');
       }
-      const autoLogin = Boolean(document.getElementById('login-auto-signin')?.checked);
-      completeSignIn(u, false, autoLogin);
-      showToast(`Bem-vindo de volta, ${u.name}!`);
     };
 
-    window.clearSavedSession = () => {
+    window.clearSavedSession = async () => {
       pendingSavedUser = null;
       localStorage.removeItem('fubascord_session');
-      const card = document.getElementById('saved-session-card');
-      if (card) card.classList.add('hidden');
+      document.getElementById('saved-session-card')?.classList.add('hidden');
+      await httpApi('/api/logout', {}).catch(() => {});
       showToast('Sessão salva removida.');
     };
 
     async function restoreSavedSession() {
+      let saved = null;
       try {
-        const saved = JSON.parse(localStorage.getItem('fubascord_session') || 'null');
-        if (!saved || !saved.username) return;
-        const uname = normUser(saved.username);
-        let u = usersMap[uname];
-        if (!u && isCloudReady) {
-          const snap = await getDoc(docPath('users', uname));
-          if (snap.exists()) u = snap.data();
-        }
-        if (u && u.passwordHash === saved.passwordHash) {
-          u.username = uname;
-          if (saved.autoLogin === true) {
-            u.status = 'online';
-            if (isCloudReady) await updateDoc(docPath('users', uname), { status: 'online', lastSeen: Date.now() });
-            completeSignIn(u, false, true);
-          } else {
-            pendingSavedUser = u;
-            showSavedSessionCard(u);
-          }
-        }
+        saved = JSON.parse(localStorage.getItem('fubascord_session') || 'null');
       } catch (e) {}
+      try {
+        const { user } = await httpApi('/api/session');
+        if (saved && saved.autoLogin === true && normUser(saved.username) === normUser(user.username)) {
+          completeSignIn(user, false, true);
+        } else {
+          pendingSavedUser = user;
+          showSavedSessionCard(user);
+        }
+      } catch (err) {
+        // Sem sessão válida: fica na tela de login
+      }
     }
 
     window.logoutUser = async () => {
       if (connectedVoiceChannelId) await window.disconnectVoice();
-      if (currentUser && isCloudReady) {
-        const me = normUser(currentUser.username);
-        await updateDoc(docPath('users', me), { status: 'offline' }).catch(() => {});
-        await deleteDoc(docPath('voiceStates', me)).catch(() => {});
-      }
+      disconnectRealtime();
+      await httpApi('/api/logout', {}).catch(() => {});
       localStorage.removeItem('fubascord_session');
       currentUser = null;
       pendingSavedUser = null;
+      messagesList = [];
+      loadedChannels = new Set();
       const card = document.getElementById('saved-session-card');
       if (card) card.classList.add('hidden');
       window.closeModal();
       document.getElementById('app').classList.add('hidden');
       document.getElementById('auth-screen').classList.remove('hidden');
-      applyRegistrationLockUI();
+      refreshPublicStatus();
     };
 
     // =========================================================================
-    // WEBRTC REAL (BAIXA LATÊNCIA + SERVIDOR TURN PRÓPRIO EM SÃO PAULO + FALLBACK)
+    // WEBRTC REAL (BAIXA LATÊNCIA + SERVIDOR TURN PRÓPRIO + FALLBACK)
+    // Os servidores STUN/TURN (com credenciais) vêm do servidor no login.
     // =========================================================================
     const RTC_CONFIG = {
       iceServers: [
-        { urls: 'stun:stun.l.google.com:19302' },
-        { urls: 'stun:stun1.l.google.com:19302' },
-        { urls: 'stun:129.148.57.27:3478' },
-        {
-          urls: [
-            'turn:129.148.57.27:3478?transport=udp',
-            'turn:129.148.57.27:3478?transport=tcp'
-          ],
-          username: 'fubas',
-          credential: 'FubasTurn2026'
-        }
+        { urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302'] }
       ],
       iceCandidatePoolSize: 10
     };
@@ -2670,7 +2573,11 @@
     let localScreenStream = null;
     let peerConnections = {};
     let remoteStreams = {};
-    let processedSignals = new Set();
+
+    // Envia offer/answer/candidato ICE para outro participante via servidor (Socket.IO)
+    function sendRtcSignal(to, data) {
+      return api('rtc:signal', { to, ...data });
+    }
 
     async function acquireMicrophone(forceReacquire = false) {
       if (!forceReacquire && localMicStream && localMicStream.getAudioTracks().some(t => t.readyState === 'live')) {
@@ -2762,12 +2669,9 @@
           entry.makingOffer = true;
           await pc.setLocalDescription();
           logNetEvent('SIG', `Enviando ${pc.localDescription.type} para @${peerUsername}`);
-          await addDoc(colPath('webrtcSignals'), {
-            from: normUser(currentUser.username),
-            to: peerUsername,
+          await sendRtcSignal(peerUsername, {
             type: 'description',
-            description: JSON.stringify(pc.localDescription),
-            timestamp: Date.now()
+            description: JSON.stringify(pc.localDescription)
           });
         } catch (err) {
           logNetEvent('ERROR', `Erro na negociação com @${peerUsername}: ${err.message}`);
@@ -2779,12 +2683,9 @@
 
       pc.onicecandidate = async ({ candidate }) => {
         if (candidate && isCloudReady && currentUser) {
-          await addDoc(colPath('webrtcSignals'), {
-            from: normUser(currentUser.username),
-            to: peerUsername,
+          await sendRtcSignal(peerUsername, {
             type: 'candidate',
-            candidate: JSON.stringify(candidate),
-            timestamp: Date.now()
+            candidate: JSON.stringify(candidate)
           }).catch(err => {
             logNetEvent('ERROR', `Falha ao enviar candidato ICE para @${peerUsername}: ${err.message}`);
           });
@@ -2848,12 +2749,8 @@
       return entry;
     }
 
-    async function handleIncomingSignal(signalId, sig) {
-      if (processedSignals.has(signalId)) return;
-      processedSignals.add(signalId);
-      deleteDoc(docPath('webrtcSignals', signalId)).catch(() => {});
-
-      if (!connectedVoiceChannelId || !currentUser) return;
+    async function handleIncomingSignal(sig) {
+      if (!sig || !connectedVoiceChannelId || !currentUser) return;
       const peerUsername = normUser(sig.from);
       const me = normUser(currentUser.username);
       if (peerUsername === me) return;
@@ -2900,12 +2797,9 @@
 
           if (description.type === 'offer') {
             await pc.setLocalDescription();
-            await addDoc(colPath('webrtcSignals'), {
-              from: me,
-              to: peerUsername,
+            await sendRtcSignal(peerUsername, {
               type: 'description',
-              description: JSON.stringify(pc.localDescription),
-              timestamp: Date.now()
+              description: JSON.stringify(pc.localDescription)
             });
           }
         } else if (sig.type === 'candidate' && sig.candidate) {
@@ -3014,26 +2908,27 @@
         await acquireMicrophone();
         document.querySelectorAll('#remote-audio-pool audio').forEach(a => a.play().catch(() => {}));
 
-        const now = Date.now();
-        const myState = {
+        try {
+          await api('voice:join', { serverId: activeServerId, channelId, isMuted, isDeafened, isStreaming: isSharingScreen });
+        } catch (err) {
+          apiError(err);
+          isJoiningVoice = false;
+          leaveVoiceLocally(null);
+          return;
+        }
+        rawVoiceStates[me] = {
+          ...(rawVoiceStates[me] || {}),
           username: me,
           name: currentUser.name,
           emoji: currentUser.emoji,
           color: currentUser.color,
           serverId: activeServerId,
-          channelId: channelId,
+          channelId,
           isMuted,
           isDeafened,
-          isStreaming: isSharingScreen,
-          joinedAt: now,
-          lastPing: now
+          isStreaming: isSharingScreen
         };
-        rawVoiceStates[me] = myState;
         rebuildActiveVoiceStates();
-
-        if (isCloudReady) {
-          await setDoc(docPath('voiceStates', me), myState);
-        }
 
         document.getElementById('voice-connected-panel').classList.remove('hidden');
         document.getElementById('voice-channel-label').textContent = `${ch.name} / ${srv.name}`;
@@ -3061,7 +2956,7 @@
         delete rawVoiceStates[me];
         rebuildActiveVoiceStates();
         if (isCloudReady) {
-          await deleteDoc(docPath('voiceStates', me)).catch(() => {});
+          await api('voice:leave').catch(() => {});
         }
       }
       connectedVoiceChannelId = null;
@@ -3123,12 +3018,7 @@
       destroyPeerEntry(watchingStreamId);
       document.getElementById('stage-waiting-overlay').classList.remove('hidden');
 
-      await addDoc(colPath('webrtcSignals'), {
-        from: me,
-        to: watchingStreamId,
-        type: 'request-stream',
-        timestamp: Date.now()
-      });
+      await sendRtcSignal(watchingStreamId, { type: 'request-stream' }).catch(apiError);
     };
 
     window.jumpToActiveLive = () => {
@@ -3238,7 +3128,7 @@
       setTimeout(() => adaptWebRTCQuality(), 500);
 
       if (isCloudReady) {
-        await updateDoc(docPath('voiceStates', me), { isStreaming: true, lastPing: Date.now() });
+        await api('voice:update', { isStreaming: true }).catch(apiError);
       }
 
       attachStreamToStage(localScreenStream, me);
@@ -3272,7 +3162,7 @@
       if (watchingStreamId === me) watchingStreamId = null;
 
       if (isCloudReady && me && connectedVoiceChannelId) {
-        await updateDoc(docPath('voiceStates', me), { isStreaming: false, lastPing: Date.now() }).catch(() => {});
+        await api('voice:update', { isStreaming: false }).catch(() => {});
       }
 
       const videoEl = document.getElementById('stage-video');
@@ -3356,7 +3246,7 @@
         applySpeakingVisualsForUser(meKey, false);
       }
       if (isCloudReady && currentUser && connectedVoiceChannelId) {
-        await updateDoc(docPath('voiceStates', normUser(currentUser.username)), { isMuted, lastPing: Date.now() }).catch(() => {});
+        await api('voice:update', { isMuted }).catch(() => {});
       }
       renderMeBar();
       renderVoiceStage();
@@ -3380,7 +3270,7 @@
       if (stageVid) stageVid.muted = isDeafened || (currentUser && watchingStreamId === normUser(currentUser.username));
 
       if (isCloudReady && currentUser && connectedVoiceChannelId) {
-        await updateDoc(docPath('voiceStates', normUser(currentUser.username)), { isMuted, isDeafened, lastPing: Date.now() }).catch(() => {});
+        await api('voice:update', { isMuted, isDeafened }).catch(() => {});
       }
       renderMeBar();
       renderVoiceStage();
@@ -3433,11 +3323,7 @@
     window.setAutoLoginPreference = (enabled) => {
       if (!currentUser) return;
       try {
-        localStorage.setItem('fubascord_session', JSON.stringify({
-          username: normUser(currentUser.username),
-          passwordHash: currentUser.passwordHash,
-          autoLogin: Boolean(enabled)
-        }));
+        saveLastAccount(currentUser, enabled);
         showToast(enabled
           ? '✅ Login automático ativado para próximas visitas.'
           : '🔓 Login automático desativado! Na próxima visita vai parar na tela de login.');
@@ -3446,20 +3332,9 @@
 
     window.switchAccountKeepSaved = async () => {
       if (connectedVoiceChannelId) await window.disconnectVoice();
-      if (currentUser && isCloudReady) {
-        const me = normUser(currentUser.username);
-        await updateDoc(docPath('users', me), { status: 'offline' }).catch(() => {});
-        await deleteDoc(docPath('voiceStates', me)).catch(() => {});
-      }
-      if (currentUser) {
-        try {
-          localStorage.setItem('fubascord_session', JSON.stringify({
-            username: normUser(currentUser.username),
-            passwordHash: currentUser.passwordHash,
-            autoLogin: false
-          }));
-        } catch (e) {}
-      }
+      // Mantém o cookie de sessão (o card "Continuar" usa ele); só sai do tempo real
+      disconnectRealtime();
+      if (currentUser) saveLastAccount(currentUser, false);
       pendingSavedUser = currentUser;
       currentUser = null;
       window.closeModal();
@@ -3502,6 +3377,7 @@
         document.getElementById('active-channel-title').textContent = activeText.name;
         document.getElementById('active-channel-topic').textContent = activeText.topic || '';
         document.getElementById('message-input').placeholder = `Conversar em #${activeText.name}`;
+        ensureChannelMessagesLoaded(activeText.id);
       }
 
       const isAdmin = isCurrentUserAdmin();
@@ -3863,28 +3739,24 @@
       const text = input.value.trim();
       if (!text && !pendingImageData) return;
 
+      // Autor, nome, cor etc. são definidos pelo servidor (não dá para se passar por outra pessoa)
       const payload = {
         channelId: activeChannelId,
-        authorId: normUser(currentUser.username),
-        authorName: currentUser.name,
-        authorEmoji: currentUser.emoji,
-        authorColor: currentUser.color,
         text,
         image: pendingImageData || null,
-        replyTo: replyToMessage ? { authorName: replyToMessage.authorName, text: replyToMessage.text } : null,
-        reactions: {},
-        timestamp: Date.now()
+        replyToId: replyToMessage ? replyToMessage.id : null
       };
 
       input.value = '';
       window.clearPendingImage();
       window.cancelReply();
 
-      if (isCloudReady) {
-        await addDoc(colPath('messages'), payload);
-      } else {
-        messagesList.push({ id: 'local-' + Date.now(), ...payload });
-        renderMessages();
+      try {
+        await api('message:send', payload);
+      } catch (err) {
+        // Devolve o texto para a pessoa não perder o que digitou
+        if (!input.value) input.value = text;
+        apiError(err);
       }
     };
 
@@ -3893,25 +3765,8 @@
       const me = normUser(currentUser.username);
       const msg = messagesList.find(m => m.id === msgId);
       if (!msg) return;
-      const reactions = { ...(msg.reactions || {}) };
-      const list = [...(reactions[emoji] || [])];
-      const idx = list.indexOf(me);
-      const removing = idx >= 0;
-      if (removing) list.splice(idx, 1);
-      else list.push(me);
-      reactions[emoji] = list;
-
-      if (isCloudReady) {
-        // Atualização atômica: duas pessoas reagindo ao mesmo tempo não se sobrescrevem
-        await updateDoc(
-          docPath('messages', msgId),
-          new FieldPath('reactions', emoji),
-          removing ? arrayRemove(me) : arrayUnion(me)
-        ).catch(err => console.warn('Erro ao reagir:', err));
-      } else {
-        msg.reactions = reactions;
-        renderMessages();
-      }
+      // O servidor liga/desliga a reação de forma atômica e avisa todo mundo
+      await api('reaction:toggle', { messageId: msgId, emoji }).catch(apiError);
     };
 
     window.deleteMessage = async (msgId, e) => {
@@ -3931,18 +3786,13 @@
       messagesList = messagesList.filter(m => m.id !== msgId);
       renderMessages();
 
-      if (isCloudReady) {
-        try {
-          await deleteDoc(docPath('messages', msgId));
-          showToast('🗑️ Mensagem apagada.');
-        } catch (err) {
-          console.error('Erro ao apagar mensagem no Firestore:', err);
-          messagesList = previousMessages;
-          renderMessages();
-          showToast('❌ Erro de permissão no Firestore ao apagar mensagem.');
-        }
-      } else {
+      try {
+        await api('message:delete', { id: msgId });
         showToast('🗑️ Mensagem apagada.');
+      } catch (err) {
+        messagesList = previousMessages;
+        renderMessages();
+        apiError(err);
       }
     };
 
@@ -4169,12 +4019,13 @@
         return;
       }
       const nextState = !(securityConfig.registrationsOpen !== false);
-      securityConfig.registrationsOpen = nextState;
-      securityConfig.updatedBy = normUser(currentUser.username);
-
-      if (isCloudReady) {
-        await setDoc(docPath('settings', 'security'), securityConfig, { merge: true });
+      try {
+        await api('admin:security', { registrationsOpen: nextState });
+      } catch (err) {
+        apiError(err);
+        return;
       }
+      securityConfig.registrationsOpen = nextState;
       applyRegistrationLockUI();
       window.openNetworkModal();
       showToast(nextState ? '🔓 Novos cadastros reabertos!' : '🔒 Novos cadastros fechados! Nenhum estranho pode criar conta.');
@@ -4191,11 +4042,13 @@
         showToast('O código de convite precisa ter pelo menos 3 caracteres.');
         return;
       }
-      securityConfig.inviteCode = newCode;
-      securityConfig.updatedBy = normUser(currentUser.username);
-      if (isCloudReady) {
-        await setDoc(docPath('settings', 'security'), securityConfig, { merge: true });
+      try {
+        await api('admin:security', { inviteCode: newCode });
+      } catch (err) {
+        apiError(err);
+        return;
       }
+      securityConfig.inviteCode = newCode;
       window.openNetworkModal();
       showToast(`Código de convite atualizado para: ${newCode}`);
     };
@@ -4206,13 +4059,18 @@
         showToast('Apenas o Admin pode alterar os servidores.');
         return;
       }
-      netConfig.githubUrl = document.getElementById('net-github-url').value.trim();
-      netConfig.pcBackupUrl = document.getElementById('net-pc-url').value.trim();
-      netConfig.autoFailover = document.getElementById('net-auto-failover').checked;
-
-      if (isCloudReady) {
-        await setDoc(docPath('settings', 'network'), netConfig, { merge: true });
+      const next = {
+        githubUrl: document.getElementById('net-github-url').value.trim(),
+        pcBackupUrl: document.getElementById('net-pc-url').value.trim(),
+        autoFailover: document.getElementById('net-auto-failover').checked
+      };
+      try {
+        await api('admin:network', next);
+      } catch (err) {
+        apiError(err);
+        return;
       }
+      netConfig = { ...netConfig, ...next };
       await checkHostsHealth(true);
       showToast('Configurações de backup salvas e sincronizadas!');
     };
@@ -4439,16 +4297,16 @@
       const autoLoginEl = document.getElementById('prof-auto-login');
       if (!name) return;
 
-      currentUser.name = name;
-      currentUser.status = status;
-      currentUser.emoji = emoji;
+      try {
+        const { user } = await api('profile:update', { name, status, emoji });
+        currentUser = { ...currentUser, ...user };
+      } catch (err) {
+        apiError(err);
+        return;
+      }
 
       if (autoLoginEl) {
         window.setAutoLoginPreference(autoLoginEl.checked);
-      }
-
-      if (isCloudReady) {
-        await updateDoc(docPath('users', normUser(currentUser.username)), { name, status, emoji });
       }
       renderMeBar();
       renderMembers();
@@ -4486,27 +4344,16 @@
       const name = document.getElementById('new-srv-name').value.trim();
       const icon = document.getElementById('new-srv-icon').value.trim() || '💬';
       if (!name) return;
-      const id = 'srv-' + Date.now();
-      const srv = {
-        id,
-        name,
-        icon,
-        channels: [
-          { id: 'ch-' + Date.now(), name: 'geral', type: 'text', topic: `Canal principal de ${name}` },
-          { id: 'vc-' + (Date.now() + 1), name: 'Sala de Voz', type: 'voice' }
-        ]
-      };
-      if (isCloudReady) {
-        await setDoc(docPath('servers', id), srv);
-      } else {
-        serversMap[id] = srv;
+      let res;
+      try {
+        res = await api('server:create', { name, icon });
+      } catch (err) {
+        apiError(err);
+        return;
       }
-      activeServerId = id;
-      activeChannelId = srv.channels[0].id;
+      applyServers(res.servers);
+      window.selectServer(res.id);
       window.closeModal();
-      renderServers();
-      renderChannels();
-      renderMessages();
     };
 
     window.openCreateChannelModal = (type) => {
@@ -4534,19 +4381,11 @@
       if (!srv) return;
       let name = document.getElementById('new-ch-name').value.trim();
       if (!name) return;
-      if (type === 'text') name = name.toLowerCase().replace(/\s+/g, '-');
-      const newCh = {
-        id: (type === 'voice' ? 'vc-' : 'ch-') + Date.now(),
-        name,
-        type,
-        topic: type === 'text' ? `Conversas em #${name}` : ''
-      };
-      if (isCloudReady) {
-        // arrayUnion evita que dois canais criados ao mesmo tempo apaguem um ao outro
-        await updateDoc(docPath('servers', srv.id), { channels: arrayUnion(newCh) });
-      } else {
-        srv.channels = [...(srv.channels || []), newCh];
-        renderChannels();
+      try {
+        await api('channel:create', { serverId: srv.id, name, type });
+      } catch (err) {
+        apiError(err);
+        return;
       }
       window.closeModal();
     };
