@@ -2,7 +2,7 @@
 // CONTROLES EXCLUSIVOS DE ADMINISTRADOR
 // =========================================================================
 import { state } from './state.js';
-import { normUser, isCurrentUserAdmin, showToast, escapeHtml, applyRegistrationLockUI } from './utils.js';
+import { normUser, isCurrentUserAdmin, showToast, escapeHtml, applyRegistrationLockUI, ic } from './utils.js';
 import { docPath, setDoc, updateDoc, deleteDoc, rebuildActiveVoiceStates } from './firebase.js';
 import { destroyPeerEntry } from './webrtc.js';
 import { checkHostsHealth } from './network.js';
@@ -34,7 +34,7 @@ export const adminKickFromVoice = async (rawTargetUsername, e) => {
   if (!document.getElementById('modal-overlay').classList.contains('hidden')) {
     openNetworkModal();
   }
-  showToast(`👢 ${targetName} foi desconectado da sala de voz.`);
+  showToast(`${targetName} foi desconectado da sala de voz.`);
 };
 
 export const adminTogglePromoteUser = async (rawTargetUsername, e) => {
@@ -62,8 +62,8 @@ export const adminTogglePromoteUser = async (rawTargetUsername, e) => {
     openNetworkModal();
   }
   showToast(nextIsAdmin
-    ? `👑 ${targetUser.name} agora é Administrador!`
-    : `⬇️ ${targetUser.name} não é mais Administrador.`);
+    ? `${targetUser.name} agora é Administrador!`
+    : `${targetUser.name} não é mais Administrador.`);
 };
 
 export const adminDeleteUserProfile = (rawTargetUsername, e) => {
@@ -85,13 +85,13 @@ export const adminDeleteUserProfile = (rawTargetUsername, e) => {
   openModal(`
     <div class="p-5 space-y-4">
       <div class="flex items-center justify-between">
-        <h3 class="text-base font-bold text-white">🗑️ Excluir Perfil</h3>
-        <button type="button" onclick="closeModal()" class="text-[#949ba4] hover:text-white cursor-pointer">✕</button>
+        <h3 class="text-base font-bold text-white">Excluir Perfil</h3>
+        <button type="button" onclick="closeModal()" class="text-[#8f96b8] hover:text-white cursor-pointer" aria-label="Fechar">${ic('x', 'w-5 h-5')}</button>
       </div>
-      <p class="text-xs text-[#dbdee1]">Tem certeza que deseja excluir permanentemente o perfil de <strong>${escapeHtml(targetUser.name)}</strong> (@${escapeHtml(target)})?</p>
+      <p class="text-xs text-[#e6e8f5]">Tem certeza que deseja excluir permanentemente o perfil de <strong>${escapeHtml(targetUser.name)}</strong> (@${escapeHtml(target)})?</p>
       <div class="flex justify-end gap-2">
-        <button type="button" onclick="closeModal()" class="px-3 py-2 rounded bg-[#383a40] hover:bg-[#43464d] text-white text-xs font-semibold cursor-pointer">Cancelar</button>
-        <button type="button" onclick="confirmAdminDeleteUser('${target}')" class="px-4 py-2 rounded bg-[#f23f43] hover:bg-[#da373c] text-white text-xs font-semibold cursor-pointer">Excluir Conta</button>
+        <button type="button" onclick="closeModal()" class="px-3 py-2 rounded bg-[#1d2340] hover:bg-[#2f3760] text-white text-xs font-semibold cursor-pointer">Cancelar</button>
+        <button type="button" onclick="confirmAdminDeleteUser('${target}')" class="px-4 py-2 rounded bg-[#ff5a6a] hover:bg-[#ec4757] text-white text-xs font-semibold cursor-pointer">Excluir Conta</button>
       </div>
     </div>
   `);
@@ -115,7 +115,7 @@ export const confirmAdminDeleteUser = async (target) => {
   renderMembers();
   renderVoiceStage();
   updateLiveJumpBanner();
-  showToast(`🗑️ Perfil de ${targetUser?.name || target} (@${target}) excluído com sucesso!`);
+  showToast(`Perfil de ${targetUser?.name || target} (@${target}) excluído com sucesso!`);
 };
 
 export const toggleRegistrationsLock = async () => {
@@ -132,7 +132,7 @@ export const toggleRegistrationsLock = async () => {
   }
   applyRegistrationLockUI();
   window.openNetworkModal();
-  showToast(nextState ? '🔓 Novos cadastros reabertos!' : '🔒 Novos cadastros fechados! Nenhum estranho pode criar conta.');
+  showToast(nextState ? 'Novos cadastros reabertos!' : 'Novos cadastros fechados! Nenhum estranho pode criar conta.');
 };
 
 export const handleSaveInviteCode = async (e) => {

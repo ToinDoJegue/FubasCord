@@ -72,7 +72,7 @@ export async function initBackend() {
   const syncText = document.getElementById('sync-text');
 
   if (!firebaseConfig) {
-    syncDot.className = 'w-2 h-2 rounded-full bg-[#f23f43]';
+    syncDot.className = 'w-2 h-2 rounded-full bg-[#ff5a6a]';
     syncText.textContent = 'Modo Local (configure GITHUB_CONFIG para online)';
     seedLocalFallback();
     restoreSavedSession();
@@ -93,7 +93,7 @@ export async function initBackend() {
     onAuthStateChanged(state.auth, async (user) => {
       if (!user) return;
       state.isCloudReady = true;
-      syncDot.className = 'w-2 h-2 rounded-full bg-[#23a55a]';
+      syncDot.className = 'w-2 h-2 rounded-full bg-[#2ec98a]';
       syncText.textContent = 'Conectado ao servidor em tempo real';
       await ensureDefaultServer();
       await ensureSecuritySettings();
@@ -104,7 +104,7 @@ export async function initBackend() {
     });
   } catch (err) {
     console.error(err);
-    syncDot.className = 'w-2 h-2 rounded-full bg-[#f23f43]';
+    syncDot.className = 'w-2 h-2 rounded-full bg-[#ff5a6a]';
     syncText.textContent = 'Erro ao conectar no servidor';
   }
 }
@@ -129,8 +129,8 @@ export async function ensureDefaultServer() {
       authorId: 'system',
       authorName: 'FubasCord Bot',
       authorEmoji: '🤖',
-      authorColor: '#5865f2',
-      text: 'Bem-vindos ao **FubasCord**! Clique em **🩺 Checklist** no topo se quiser testar seu microfone e conexão antes de entrar na **Sala Principal**.',
+      authorColor: '#6f7dff',
+      text: 'Bem-vindos ao **FubasCord**! Clique em **Checklist** no topo se quiser testar seu microfone e conexão antes de entrar na **Sala Principal**.',
       timestamp: Date.now()
     });
   }
@@ -249,7 +249,7 @@ export function startRealtimeListeners() {
         state.watchingStreamId = null;
         state.voiceViewMode = 'text';
         document.getElementById('voice-connected-panel').classList.add('hidden');
-        showToast('⚠️ Você foi desconectado da sala de voz pelo Admin.');
+        showToast('Você foi desconectado da sala de voz pelo Admin.');
       }
     }
 

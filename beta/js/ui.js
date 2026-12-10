@@ -3,10 +3,11 @@
 // =========================================================================
 import { QUICK_EMOJIS } from './config.js';
 import { state } from './state.js';
-import { normUser, isCurrentUserAdmin, escapeHtml, formatMessageText, showToast } from './utils.js';
+import { normUser, isCurrentUserAdmin, escapeHtml, formatMessageText, showToast, ic, avatarHtml, paintAvatarEl, applyTheme } from './utils.js';
 import { colPath, docPath, updateDoc, deleteDoc, addDoc } from './firebase.js';
 import { getPeerVolume } from './audio.js';
 import { attachStreamToStage } from './webrtc.js';
+import { getServerRoles, getMemberRole, safeRoleColor } from './members.js';
 import { updateNetworkBadges } from './network.js';
 
 export function renderAll() {
@@ -19,26 +20,53 @@ export function renderAll() {
   updateLiveJumpBanner();
   updateNetworkBadges();
   document.getElementById('emoji-grid').innerHTML = QUICK_EMOJIS.map(e => `
-    <button type="button" onclick="insertEmoji('${e}')" class="p-1 rounded hover:bg-[#35373c] cursor-pointer">${e}</button>
+    <button type="button" onclick="insertEmoji('${e}')" class="h-8 rounded-lg hover:bg-white/[0.07] cursor-pointer transition">${e}</button>
   `).join('');
 }
 
 export function renderMeBar() {
   if (!state.currentUser) return;
   const av = document.getElementById('me-avatar');
-  av.textContent = state.currentUser.emoji || '😎';
-  av.style.backgroundColor = state.currentUser.color || '#5865f2';
+  paintAvatarEl(av, state.currentUser);
+  if (state.currentUser.theme && document.body.dataset.theme !== state.currentUser.theme) applyTheme(state.currentUser.theme);
   document.getElementById('me-name').textContent = state.currentUser.name;
   document.getElementById('me-tag').textContent = `@${state.currentUser.username}`;
 
-  const statusColors = { online: '#23a55a', idle: '#f0b232', dnd: '#f23f43', offline: '#80848e' };
-  document.getElementById('me-status-dot').style.backgroundColor = statusColors[state.currentUser.status] || '#23a55a';
+  const statusColors = { online: '#2ec98a', idle: '#ffb84a', dnd: '#ff5a6a', offline: '#6c7397' };
+  document.getElementById('me-status-dot').style.backgroundColor = statusColors[state.currentUser.status] || '#2ec98a';
 
   const muteBtn = document.getElementById('btn-mute');
   const deafBtn = document.getElementById('btn-deafen');
-  muteBtn.classList.toggle('text-[#f23f43]', state.isMuted);
-  deafBtn.classList.toggle('text-[#f23f43]', state.isDeafened);
+  muteBtn.classList.toggle('is-off', state.isMuted);
+  deafBtn.classList.toggle('is-off', state.isDeafened);
+  muteBtn.title = state.isMuted ? 'Ligar microfone' : 'Silenciar microfone';
+  deafBtn.title = state.isDeafened ? 'Ligar áudio' : 'Desligar áudio';
+  muteBtn.querySelector('use')?.setAttribute('href', state.isMuted ? '#i-mic-off' : '#i-mic');
+  deafBtn.querySelector('use')?.setAttribute('href', state.isDeafened ? '#i-headphones-off' : '#i-headphones');
 }
+
+// Ícone da sala: letras escolhidas pelo admin ou a inicial do nome (emojis antigos viram inicial)
+function serverGlyph(srv) {
+  const icon = String(srv.icon || '').trim();
+  if (icon && !/\p{Extended_Pictographic}/u.test(icon)) return escapeHtml(icon);
+  return escapeHtml((Array.from(String(srv.name || '?').trim())[0] || '?').toUpperCase());
+}
+
+const editChannelBtn = (chId, pos = 'right-2 top-1/2 -translate-y-1/2') => `
+  <button type="button" onclick="openEditChannelModal('${chId}', event)" title="Editar" aria-label="Editar" class="absolute ${pos} w-7 h-7 rounded-full flex items-center justify-center text-[#8f96b8] hover:text-white bg-[var(--bg)]/70 hover:bg-white/[0.12] opacity-0 group-hover/ch:opacity-100 focus:opacity-100 transition cursor-pointer">${ic('pencil', 'w-3.5 h-3.5')}</button>`;
+
+const sectionHeader = (title, type, createLabel) => `
+  <div class="flex items-center justify-between px-1 mb-2">
+    <span class="side-label">${title}</span>
+    <button type="button" onclick="openCreateChannelModal('${type}')" title="${createLabel}" aria-label="${createLabel}" class="h-7 pl-2 pr-2.5 rounded-full inline-flex items-center gap-1 text-[11px] font-semibold text-[#8f96b8] hover:text-white hover:bg-white/[0.06] cursor-pointer transition">${ic('plus', 'w-3.5 h-3.5')}Criar</button>
+  </div>`;
+
+const facepile = (people, size = 'w-7 h-7 text-[11px]', max = 4) => {
+  if (!people.length) return '';
+  const shown = people.slice(0, max).map(p => avatarHtml(p.username, p, size)).join('');
+  const extra = people.length > max ? `<span class="${size} rounded-full bg-white/10 text-[#e6e8f5] font-semibold flex items-center justify-center">+${people.length - max}</span>` : '';
+  return `<span class="facepile">${shown}${extra}</span>`;
+};
 
 export function renderServers() {
   const container = document.getElementById('server-list');
@@ -47,14 +75,11 @@ export function renderServers() {
     const active = srv.id === state.activeServerId;
     const hasLive = Object.values(state.voiceStatesMap).some(v => v.serverId === srv.id && v.isStreaming);
     return `
-      <div class="server-wrap relative flex items-center justify-center w-full ${active ? 'active' : ''}">
-        <span class="server-pill absolute left-0 w-1 h-0 opacity-0 bg-white rounded-r-full"></span>
-        <button type="button" onclick="selectServer('${srv.id}')" title="${escapeHtml(srv.name)}"
-          class="server-icon w-12 h-12 rounded-[24px] ${active ? 'bg-[#5865f2] text-white' : 'bg-[#313338] hover:bg-[#5865f2] text-[#dbdee1] hover:text-white'} flex items-center justify-center text-xl shadow-md cursor-pointer">
-          ${escapeHtml(srv.icon || '💬')}
-        </button>
-        ${hasLive ? `<span class="absolute -bottom-0.5 right-2.5 w-4 h-4 rounded-full bg-[#f23f43] border-2 border-[#1e1f22] flex items-center justify-center text-[8px] font-bold text-white">●</span>` : ''}
-      </div>
+      <button type="button" onclick="selectServer('${srv.id}')" title="${escapeHtml(srv.name)}" aria-pressed="${active}" class="room-chip ${active ? 'is-active' : ''}">
+        <span class="mini">${serverGlyph(srv)}</span>
+        <span class="truncate max-w-[130px]">${escapeHtml(srv.name)}</span>
+        ${hasLive ? '<span title="Transmissão ao vivo" class="w-2 h-2 rounded-full bg-[#ff5a6a] live-dot shrink-0"></span>' : ''}
+      </button>
     `;
   }).join('');
 }
@@ -63,6 +88,8 @@ export function renderChannels() {
   const srv = state.serversMap[state.activeServerId];
   if (!srv) return;
   document.getElementById('current-server-name').textContent = srv.name;
+  const mono = document.getElementById('current-server-mono');
+  if (mono) mono.innerHTML = serverGlyph(srv);
   const channels = srv.channels || [];
   const textChannels = channels.filter(c => c.type === 'text');
   const voiceChannels = channels.filter(c => c.type === 'voice');
@@ -71,82 +98,80 @@ export function renderChannels() {
   if (activeText) {
     state.activeChannelId = activeText.id;
     document.getElementById('active-channel-title').textContent = activeText.name;
-    document.getElementById('active-channel-topic').textContent = activeText.topic || '';
-    document.getElementById('message-input').placeholder = `Conversar em #${activeText.name}`;
+    document.getElementById('active-channel-topic').textContent = activeText.topic || 'Conversa da galera';
+    document.getElementById('message-input').placeholder = `Escreva em ${activeText.name}`;
   }
 
   const isAdmin = isCurrentUserAdmin();
   const me = state.currentUser ? normUser(state.currentUser.username) : '';
 
+  const editBtn = document.getElementById('server-settings-btn');
+  if (editBtn) editBtn.title = isAdmin ? 'Personalizar sala e canais' : 'Convidar amigos';
+  const connectedCh = channels.find(c => c.id === state.connectedVoiceChannelId);
+  if (connectedCh) document.getElementById('voice-channel-label').textContent = `${connectedCh.name} · ${srv.name}`;
+
   const listEl = document.getElementById('channel-list');
   listEl.innerHTML = `
-    <div>
-      <div class="flex items-center justify-between px-1.5 mb-1 text-[11px] font-bold uppercase tracking-wider text-[#949ba4]">
-        <span>Canais de Texto</span>
-        <button type="button" onclick="openCreateChannelModal('text')" title="Criar Canal de Texto" class="text-base leading-none hover:text-white cursor-pointer">+</button>
-      </div>
-      <div class="space-y-0.5">
+    <section>
+      ${sectionHeader('Conversas', 'text', 'Criar conversa')}
+      <div class="space-y-1">
         ${textChannels.map(ch => {
           const isSelected = state.voiceViewMode === 'text' && ch.id === state.activeChannelId;
           return `
-            <button type="button" onclick="selectTextChannel('${ch.id}')" class="w-full flex items-center gap-1.5 px-2 py-1.5 rounded text-sm font-medium cursor-pointer transition ${isSelected ? 'bg-[#404249] text-white' : 'text-[#949ba4] hover:bg-[#35373c] hover:text-[#dbdee1]'}">
-              <span class="text-[#80848e] text-base leading-none">#</span>
-              <span class="truncate">${escapeHtml(ch.name)}</span>
-            </button>
-          `;
-        }).join('')}
-      </div>
-    </div>
-
-    <div>
-      <div class="flex items-center justify-between px-1.5 mb-1 text-[11px] font-bold uppercase tracking-wider text-[#949ba4]">
-        <span>Canais de Voz</span>
-        <button type="button" onclick="openCreateChannelModal('voice')" title="Criar Canal de Voz" class="text-base leading-none hover:text-white cursor-pointer">+</button>
-      </div>
-      <div class="space-y-1">
-        ${voiceChannels.map(vc => {
-          const isConnectedHere = state.connectedVoiceChannelId === vc.id;
-          const isViewingHere = state.voiceViewMode === 'voice' && isConnectedHere;
-          const occupants = Object.values(state.voiceStatesMap).filter(v => v.channelId === vc.id);
-          return `
-            <div>
-              <button type="button" onclick="joinVoiceChannel('${vc.id}')" class="w-full flex items-center justify-between px-2 py-1.5 rounded text-sm font-medium cursor-pointer transition ${isViewingHere ? 'bg-[#404249] text-white' : (isConnectedHere ? 'text-[#23a55a] hover:bg-[#35373c]' : 'text-[#949ba4] hover:bg-[#35373c] hover:text-[#dbdee1]')}">
-                <span class="flex items-center gap-1.5 truncate">
-                  <svg class="w-4 h-4 shrink-0 ${isConnectedHere ? 'text-[#23a55a]' : 'text-[#80848e]'}" fill="currentColor" viewBox="0 0 24 24"><path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3c0-1.77-1.02-3.29-2.5-4.03v8.05c1.48-.73 2.5-2.25 2.5-4.02z"/></svg>
-                  <span class="truncate">${escapeHtml(vc.name)}</span>
-                </span>
-                ${occupants.length > 0 ? `<span class="text-[11px] bg-[#1e1f22] text-[#b5bac1] px-1.5 rounded-full">${occupants.length}</span>` : ''}
+            <div class="group/ch relative">
+              <button type="button" onclick="selectTextChannel('${ch.id}')" class="convo ${isSelected ? 'is-active' : ''} ${isAdmin ? 'pr-10' : ''}">
+                <span class="dot"></span>
+                <span class="truncate">${escapeHtml(ch.name)}</span>
               </button>
-              ${occupants.length > 0 ? `
-                <div class="pl-5 pr-1 py-1 space-y-1">
-                  ${occupants.map(occ => {
-                    const occKey = normUser(occ.username);
-                    const isOccMe = occKey === me;
-                    const isSpeaking = Boolean(state.speakingPeers[occKey]);
-                    return `
-                      <div onclick="${occ.isStreaming ? `watchMemberStream('${occ.username}')` : `joinVoiceChannel('${vc.id}')`}"
-                        class="flex items-center justify-between gap-1.5 px-1.5 py-1 rounded hover:bg-[#35373c] cursor-pointer">
-                        <div class="flex items-center gap-2 min-w-0">
-                          <div data-speaking-avatar="${occKey}" style="background:${occ.color || '#5865f2'}" class="w-6 h-6 rounded-full flex items-center justify-center text-xs text-white shrink-0 ${isSpeaking ? 'speaking-ring' : ''}">${escapeHtml(occ.emoji || '😎')}</div>
-                          <span class="text-xs text-[#dbdee1] hover:text-white truncate">${escapeHtml(occ.name)}</span>
-                        </div>
-                        <div class="flex items-center gap-1 shrink-0">
-                          ${occ.isMuted ? `<span title="Mutado" class="text-[11px] text-[#f23f43]">🔇</span>` : ''}
-                          ${occ.isStreaming ? `<span class="bg-[#f23f43] text-white text-[9px] font-extrabold px-1.5 py-0.5 rounded tracking-wide">AO VIVO</span>` : ''}
-                          ${isAdmin && !isOccMe ? `<button type="button" onclick="adminKickFromVoice('${occ.username}', event)" title="Desconectar da Sala (Admin)" class="px-1.5 py-0.5 rounded bg-[#f23f43]/20 hover:bg-[#f23f43] text-[#f23f43] hover:text-white text-[10px] font-bold transition cursor-pointer">✕</button>` : ''}
-                        </div>
-                      </div>
-                    `;
-                  }).join('')}
-                </div>
-              ` : ''}
+              ${isAdmin ? editChannelBtn(ch.id) : ''}
             </div>
           `;
-        }).join('')}
+        }).join('') || '<p class="px-1 text-xs text-[#6c7397]">Nenhuma conversa ainda.</p>'}
       </div>
-    </div>
+    </section>
+
+    <section>
+      ${sectionHeader('Rodas de voz', 'voice', 'Criar roda de voz')}
+      <div class="space-y-2">
+        ${voiceChannels.map(vc => {
+          const isConnectedHere = state.connectedVoiceChannelId === vc.id;
+          const occupants = Object.values(state.voiceStatesMap).filter(v => v.channelId === vc.id);
+          const streamer = occupants.find(o => o.isStreaming);
+          const anySpeaking = occupants.some(o => state.speakingPeers[normUser(o.username)]);
+          let status;
+          if (isConnectedHere) status = `<span class="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[#2ec98a]"><span class="eq"><i></i><i></i><i></i><i></i></span>Você está aqui</span>`;
+          else if (streamer) status = `<span class="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[#ff5a6a]"><span class="w-1.5 h-1.5 rounded-full bg-[#ff5a6a] live-dot"></span>Ao vivo</span>`;
+          else if (occupants.length) status = `<span class="inline-flex items-center gap-1.5 text-[11px] font-semibold ${anySpeaking ? 'text-[#2ec98a]' : 'text-[#8f96b8]'}">${anySpeaking ? '<span class="eq"><i></i><i></i><i></i><i></i></span>' : ''}${occupants.length} na roda</span>`;
+          else status = '<span class="text-[11px] font-medium text-[#6c7397]">Vazia</span>';
+          return `
+            <div class="group/ch relative">
+              <div role="button" tabindex="0" onclick="joinVoiceChannel('${vc.id}')" onkeydown="if(event.key==='Enter')joinVoiceChannel('${vc.id}')" class="roda ${isConnectedHere ? 'is-here' : ''} ${streamer && !isConnectedHere ? 'is-live' : ''}">
+                <div class="flex items-center justify-between gap-2">
+                  <span class="font-semibold text-[14.5px] text-white truncate">${escapeHtml(vc.name)}</span>
+                  ${status}
+                </div>
+                <div class="mt-2.5 flex items-center justify-between gap-2 min-h-[28px] ${isAdmin ? 'pr-8' : ''}">
+                  ${occupants.length ? facepile(occupants) : `<span class="text-xs text-[#6c7397]">${isConnectedHere ? '' : 'Toque para entrar'}</span>`}
+                  ${streamer ? `<button type="button" onclick="event.stopPropagation(); watchMemberStream('${streamer.username}')" class="h-7 px-2.5 rounded-full bg-[#ff5a6a] hover:bg-[#ec4757] text-white text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer transition">${ic('play', 'w-3 h-3')}Assistir</button>` : ''}
+                </div>
+              </div>
+              ${isAdmin ? editChannelBtn(vc.id, 'right-2.5 bottom-2.5') : ''}
+            </div>
+          `;
+        }).join('') || '<p class="px-1 text-xs text-[#6c7397]">Nenhuma roda de voz ainda.</p>'}
+      </div>
+    </section>
   `;
 }
+
+const dayLabel = (ts) => {
+  const d = new Date(ts || Date.now());
+  const today = new Date();
+  const yesterday = new Date(); yesterday.setDate(today.getDate() - 1);
+  if (d.toDateString() === today.toDateString()) return 'Hoje';
+  if (d.toDateString() === yesterday.toDateString()) return 'Ontem';
+  return d.toLocaleDateString('pt-BR', { day: '2-digit', month: 'short' });
+};
 
 export function renderMessages() {
   const container = document.getElementById('messages-container');
@@ -157,10 +182,10 @@ export function renderMessages() {
 
   if (filtered.length === 0) {
     container.innerHTML = `
-      <div class="py-12 text-center">
-        <div class="w-14 h-14 mx-auto mb-3 rounded-full bg-[#3f4147] flex items-center justify-center text-2xl">#</div>
-        <h3 class="text-lg font-bold text-white">Bem-vindo ao canal!</h3>
-        <p class="text-xs text-[#949ba4] mt-1">Nenhuma mensagem ainda. Mande um oi para a galera!</p>
+      <div class="h-full flex flex-col items-center justify-center py-12 text-center">
+        <div class="w-16 h-16 mb-4 rounded-[22px] bg-gradient-to-br from-[#6f7dff] to-[#b4b0ff] text-white flex items-center justify-center shadow-lg">${ic('message', 'w-7 h-7')}</div>
+        <h3 class="text-2xl font-extrabold text-white">${query ? 'Nada encontrado' : 'Começa a conversa'}</h3>
+        <p class="text-sm text-[#8f96b8] mt-1.5 max-w-xs">${query ? 'Tente outra palavra na busca.' : 'Ninguém escreveu aqui ainda. Manda o primeiro oi.'}</p>
       </div>
     `;
     return;
@@ -171,54 +196,66 @@ export function renderMessages() {
 
   container.innerHTML = filtered.map((msg, idx) => {
     const prev = filtered[idx - 1];
-    const grouped = prev && prev.authorId === msg.authorId && (msg.timestamp - prev.timestamp) < 300000 && !msg.replyTo;
+    const newDay = !prev || new Date(prev.timestamp || 0).toDateString() !== new Date(msg.timestamp || 0).toDateString();
+    const grouped = !newDay && prev && prev.authorId === msg.authorId && (msg.timestamp - prev.timestamp) < 300000 && !msg.replyTo;
     const timeStr = new Date(msg.timestamp || Date.now()).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
-    const canDelete = Boolean(state.currentUser && (normUser(msg.authorId) === me || isAdmin));
+    const mine = normUser(msg.authorId) === me;
+    const canDelete = Boolean(state.currentUser && (mine || isAdmin));
     const reactions = msg.reactions || {};
+    const reactionEntries = Object.entries(reactions).filter(([, users]) => users && users.length);
+
+    const actions = `
+      <div class="msg-actions flex items-center gap-0.5 bg-[var(--bg)]/90 border border-white/[0.08] rounded-full p-0.5 shadow-lg shrink-0">
+        <button type="button" onclick="toggleReaction('${msg.id}', '👍')" title="Curtir" class="w-7 h-7 rounded-full hover:bg-white/[0.08] text-[13px] cursor-pointer">👍</button>
+        <button type="button" onclick="toggleReaction('${msg.id}', '😂')" title="Rir" class="w-7 h-7 rounded-full hover:bg-white/[0.08] text-[13px] cursor-pointer">😂</button>
+        <button type="button" onclick="toggleReaction('${msg.id}', '🔥')" title="Fogo" class="w-7 h-7 rounded-full hover:bg-white/[0.08] text-[13px] cursor-pointer">🔥</button>
+        <button type="button" onclick="startReply('${msg.id}')" title="Responder" aria-label="Responder" class="w-7 h-7 rounded-full flex items-center justify-center hover:bg-white/[0.08] text-[#b6bbd6] hover:text-white cursor-pointer">${ic('reply', 'w-3.5 h-3.5')}</button>
+        ${canDelete ? `<button type="button" onclick="deleteMessage('${msg.id}', event)" title="Apagar mensagem" aria-label="Apagar mensagem" class="w-7 h-7 rounded-full flex items-center justify-center hover:bg-[#ff5a6a]/15 text-[#ff5a6a] cursor-pointer">${ic('trash', 'w-3.5 h-3.5')}</button>` : ''}
+      </div>`;
+
+    const body = `
+      ${msg.text || msg.replyTo ? `
+        <div class="bubble selectable">
+          ${msg.replyTo ? `
+            <div class="mb-1.5 pl-2.5 border-l-2 ${mine ? 'border-white/50' : 'border-[#6f7dff]'} text-[13px] leading-snug opacity-90">
+              <strong class="font-semibold">${escapeHtml(msg.replyTo.authorName)}</strong>
+              <span class="block truncate max-w-[260px] opacity-80">${escapeHtml(msg.replyTo.text || 'Imagem')}</span>
+            </div>
+          ` : ''}
+          ${msg.text ? formatMessageText(msg.text) : ''}
+        </div>
+      ` : ''}
+      ${msg.image ? `<img src="${msg.image}" alt="Imagem enviada" onclick="openImageLightbox('${msg.image}')" class="${msg.text ? 'mt-1' : ''} max-h-72 max-w-full rounded-[20px] cursor-zoom-in" />` : ''}
+    `;
 
     return `
-      <div class="msg-row group relative px-2 py-1 rounded flex items-start gap-3 ${grouped ? 'mt-0' : 'mt-3'}">
-        ${grouped
-          ? `<div class="w-10 text-[10px] text-transparent group-hover:text-[#949ba4] text-right pt-1 shrink-0 select-none">${timeStr}</div>`
-          : `<div style="background:${msg.authorColor || '#5865f2'}" class="w-10 h-10 rounded-full flex items-center justify-center text-lg text-white shrink-0 mt-0.5">${escapeHtml(msg.authorEmoji || '😎')}</div>`
-        }
-        <div class="flex-1 min-w-0">
-          ${msg.replyTo ? `
-            <div class="flex items-center gap-1.5 text-xs text-[#949ba4] mb-1 pl-2 border-l-2 border-[#4e5058]">
-              <strong class="text-[#dbdee1]">@${escapeHtml(msg.replyTo.authorName)}</strong>
-              <span class="truncate">${escapeHtml(msg.replyTo.text || 'Imagem')}</span>
-            </div>
-          ` : ''}
+      ${newDay ? `<div class="flex justify-center my-5"><span class="day-chip">${dayLabel(msg.timestamp)}</span></div>` : ''}
+      <div class="msg-row ${mine ? 'msg-me justify-end' : 'msg-other justify-start'} ${grouped ? 'is-grouped mt-1' : 'mt-4'} flex gap-2.5">
+        ${!mine ? (grouped ? '<div class="w-8 shrink-0"></div>' : `<div class="pt-6 shrink-0">${avatarHtml(msg.authorId, { name: msg.authorName, color: msg.authorColor }, 'w-8 h-8 text-sm')}</div>`) : ''}
+        <div class="min-w-0 max-w-[82%] sm:max-w-[72%] flex flex-col ${mine ? 'items-end' : 'items-start'}">
           ${!grouped ? `
-            <div class="flex items-baseline gap-2">
-              <span class="font-semibold text-sm text-white">${escapeHtml(msg.authorName)}</span>
-              <span class="text-[11px] text-[#949ba4]">${timeStr}</span>
+            <div class="flex items-baseline gap-2 mb-1 px-1.5 ${mine ? 'flex-row-reverse' : ''}">
+              <span class="text-[13px] font-semibold ${mine ? 'text-[#a9b2ff]' : 'text-white'}">${mine ? 'Você' : escapeHtml(msg.authorName)}</span>
+              <span class="text-[11px] font-mono text-[#6c7397]">${timeStr}</span>
             </div>
           ` : ''}
-          ${msg.text ? `<div class="text-sm text-[#dbdee1] leading-relaxed break-words selectable">${formatMessageText(msg.text)}</div>` : ''}
-          ${msg.image ? `<img src="${msg.image}" alt="Anexo" onclick="openImageLightbox('${msg.image}')" class="mt-1.5 max-h-72 rounded-lg border border-[#1e1f22] cursor-zoom-in" />` : ''}
-          ${Object.keys(reactions).length > 0 ? `
-            <div class="flex flex-wrap gap-1.5 mt-1.5">
-              ${Object.entries(reactions).map(([emoji, users]) => {
-                if (!users || users.length === 0) return '';
-                const mine = state.currentUser && users.includes(me);
+          <div class="flex items-center gap-1.5 max-w-full ${mine ? 'flex-row-reverse' : ''}">
+            <div class="min-w-0 flex flex-col ${mine ? 'items-end' : 'items-start'}">${body}</div>
+            ${actions}
+          </div>
+          ${reactionEntries.length ? `
+            <div class="flex flex-wrap gap-1 mt-1 ${mine ? 'justify-end' : ''}">
+              ${reactionEntries.map(([emoji, users]) => {
+                const mineR = state.currentUser && users.includes(me);
                 return `
-                  <button type="button" onclick="toggleReaction('${msg.id}', '${emoji}')" class="flex items-center gap-1 px-2 py-0.5 rounded-md text-xs border cursor-pointer transition ${mine ? 'bg-[#5865f2]/20 border-[#5865f2] text-white' : 'bg-[#2b2d31] border-transparent hover:border-[#4e5058] text-[#b5bac1]'}">
+                  <button type="button" onclick="toggleReaction('${msg.id}', '${emoji}')" class="flex items-center gap-1 h-7 px-2 rounded-full text-xs border cursor-pointer transition ${mineR ? 'bg-[#6f7dff]/20 border-[#6f7dff]/60 text-white' : 'bg-white/[0.04] border-white/[0.08] hover:border-white/20 text-[#b6bbd6]'}">
                     <span>${emoji}</span>
-                    <span class="font-semibold text-[11px]">${users.length}</span>
+                    <span class="font-mono text-[11px]">${users.length}</span>
                   </button>
                 `;
               }).join('')}
             </div>
           ` : ''}
-        </div>
-
-        <div class="msg-actions absolute -top-3 right-2 bg-[#313338] border border-[#1e1f22] rounded-md shadow-lg flex items-center overflow-hidden">
-          <button type="button" onclick="toggleReaction('${msg.id}', '👍')" title="Curtir" class="px-2 py-1 hover:bg-[#35373c] text-xs cursor-pointer">👍</button>
-          <button type="button" onclick="toggleReaction('${msg.id}', '😂')" title="Rir" class="px-2 py-1 hover:bg-[#35373c] text-xs cursor-pointer">😂</button>
-          <button type="button" onclick="toggleReaction('${msg.id}', '🔥')" title="Fogo" class="px-2 py-1 hover:bg-[#35373c] text-xs cursor-pointer">🔥</button>
-          <button type="button" onclick="startReply('${msg.id}')" title="Responder" class="px-2 py-1 hover:bg-[#35373c] text-xs text-[#b5bac1] hover:text-white cursor-pointer">↩️</button>
-          ${canDelete ? `<button type="button" onclick="deleteMessage('${msg.id}', event)" title="Apagar Mensagem" class="px-2 py-1 hover:bg-[#f23f43] text-xs text-[#f23f43] hover:text-white cursor-pointer">🗑️</button>` : ''}
         </div>
       </div>
     `;
@@ -235,51 +272,78 @@ export function renderMembers() {
   const isAdmin = isCurrentUserAdmin();
   const me = state.currentUser ? normUser(state.currentUser.username) : '';
 
-  const statusColors = { online: '#23a55a', idle: '#f0b232', dnd: '#f23f43', offline: '#80848e' };
+  // Resumo na barra superior
+  const pile = document.getElementById('people-facepile');
+  if (pile) pile.innerHTML = online.slice(0, 3).map(u => avatarHtml(u.username, u, 'w-7 h-7 text-[11px]')).join('');
+  const count = document.getElementById('people-count');
+  if (count) count.textContent = online.length;
 
-  const renderGroup = (title, list) => {
-    if (list.length === 0) return '';
+  const statusColors = { online: '#2ec98a', idle: '#ffb84a', dnd: '#ff5a6a', offline: '#6c7397' };
+  const statusText = { online: 'Online', idle: 'Ausente', dnd: 'Não perturbe', offline: 'Offline' };
+
+  const roles = getServerRoles();
+  const statusRank = (u) => (u.status === 'offline' ? 1 : 0);
+  const byStatus = (a, b) => statusRank(a) - statusRank(b) || String(a.name || '').localeCompare(String(b.name || ''), 'pt-BR');
+
+  const memberRow = (u) => {
+    const uKey = normUser(u.username);
+    const vState = state.voiceStatesMap[uKey];
+    const isSpeaking = Boolean(state.speakingPeers[uKey]);
+    const line = vState
+      ? (vState.isStreaming ? '<span class="text-[#ff5a6a]">Transmitindo tela</span>' : '<span class="text-[#2ec98a]">Numa roda de voz</span>')
+      : `<span class="text-[#6c7397]">${statusText[u.status] || '@' + escapeHtml(u.username)}</span>`;
     return `
-      <div class="mb-4">
-        <h4 class="px-2 mb-1.5 text-[11px] font-bold uppercase tracking-wider text-[#949ba4]">${title} — ${list.length}</h4>
-        <div class="space-y-0.5">
-          ${list.map(u => {
-            const uKey = normUser(u.username);
-            const vState = state.voiceStatesMap[uKey];
-            const isOtherUser = uKey !== me;
-            const canDeleteOrKick = isAdmin && isOtherUser && !u.isAdmin;
-            const isSpeaking = Boolean(state.speakingPeers[uKey]);
-            return `
-              <div onclick="${vState?.isStreaming ? `watchMemberStream('${u.username}')` : ''}"
-                class="flex items-center justify-between gap-1.5 px-2 py-1.5 rounded hover:bg-[#35373c] ${u.status === 'offline' ? 'opacity-65' : ''} ${vState?.isStreaming ? 'cursor-pointer' : ''}">
-                <div class="flex items-center gap-2.5 min-w-0">
-                  <div class="relative shrink-0">
-                    <div data-speaking-avatar="${uKey}" style="background:${u.color || '#5865f2'}" class="w-8 h-8 rounded-full flex items-center justify-center text-sm text-white ${isSpeaking ? 'speaking-ring' : ''}">${escapeHtml(u.emoji || '😎')}</div>
-                    <span style="background:${statusColors[u.status] || '#23a55a'}" class="absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full border-2 border-[#2b2d31]"></span>
-                  </div>
-                  <div class="min-w-0 leading-tight">
-                    <div class="flex items-center gap-1">
-                      <span class="text-sm font-medium text-[#dbdee1] truncate">${escapeHtml(u.name)}</span>
-                      ${u.isAdmin ? `<span title="Admin" class="text-[10px] bg-[#5865f2]/20 text-[#949cf7] px-1 rounded font-bold">ADMIN</span>` : ''}
-                    </div>
-                    <p class="text-[11px] text-[#949ba4] truncate">${vState ? (vState.isStreaming ? '🔴 Transmitindo tela' : '🔊 Na sala de voz') : `@${escapeHtml(u.username)}`}</p>
-                  </div>
-                </div>
-                <div class="flex items-center gap-1 shrink-0">
-                  ${vState?.isStreaming ? `<span class="bg-[#f23f43] text-white text-[9px] font-extrabold px-1.5 py-0.5 rounded">LIVE</span>` : ''}
-                  ${isAdmin && isOtherUser ? `<button type="button" onclick="adminTogglePromoteUser('${u.username}', event)" title="${u.isAdmin ? 'Remover Admin' : 'Promover a Admin'}" class="p-1.5 rounded ${u.isAdmin ? 'bg-[#5865f2]/25 hover:bg-[#5865f2] text-[#949cf7] hover:text-white' : 'bg-[#23a55a]/15 hover:bg-[#23a55a] text-[#23a55a] hover:text-white'} text-[11px] font-bold transition cursor-pointer">👑</button>` : ''}
-                  ${canDeleteOrKick && vState ? `<button type="button" onclick="adminKickFromVoice('${u.username}', event)" title="Desconectar da Sala (Admin)" class="p-1.5 rounded bg-[#f0b232]/20 hover:bg-[#f0b232] text-[#f0b232] hover:text-black text-[11px] font-bold transition cursor-pointer">👢</button>` : ''}
-                  ${canDeleteOrKick ? `<button type="button" onclick="adminDeleteUserProfile('${u.username}', event)" title="Excluir Perfil (Admin)" class="p-1.5 rounded bg-[#f23f43]/15 hover:bg-[#f23f43] text-[#f23f43] hover:text-white text-[11px] font-bold transition cursor-pointer">🗑️</button>` : ''}
-                </div>
-              </div>
-            `;
-          }).join('')}
+      <div onclick="${vState?.isStreaming ? `watchMemberStream('${escapeHtml(uKey)}')` : ''}"
+        class="group/m flex items-center justify-between gap-2 pl-2.5 pr-1.5 py-2 rounded-2xl hover:bg-white/[0.05] ${u.status === 'offline' ? 'opacity-50 hover:opacity-100' : ''} ${vState?.isStreaming ? 'cursor-pointer' : ''}">
+        <div class="flex items-center gap-3 min-w-0">
+          <div class="relative shrink-0">
+            ${avatarHtml(uKey, u, `w-10 h-10 text-base ${isSpeaking ? 'speaking-ring' : ''}`, `data-speaking-avatar="${uKey}"`)}
+            <span style="background:${statusColors[u.status] || '#2ec98a'}" class="absolute bottom-0 right-0 w-3 h-3 rounded-full border-2 border-[var(--bg)]"></span>
+          </div>
+          <div class="min-w-0 leading-tight">
+            <div class="flex items-center gap-1">
+              <span class="text-[14.5px] font-semibold text-white truncate">${escapeHtml(u.name)}${uKey === me ? ' <span class="text-[#6c7397] font-normal">(você)</span>' : ''}</span>
+              ${u.isAdmin ? `<span title="Admin" class="text-[#a9b2ff]">${ic('shield', 'w-3.5 h-3.5')}</span>` : ''}
+            </div>
+            <p class="text-xs truncate mt-0.5">${line}</p>
+          </div>
+        </div>
+        <div class="flex items-center gap-1 shrink-0">
+          ${vState?.isStreaming ? '<span class="w-2 h-2 rounded-full bg-[#ff5a6a] live-dot"></span>' : ''}
+          <button type="button" onclick="openMemberMenu('${escapeHtml(uKey)}', event)" title="Opções de ${escapeHtml(u.name)}" aria-label="Opções de ${escapeHtml(u.name)}" aria-haspopup="menu" class="more-btn">${ic('more', 'w-[18px] h-[18px]')}</button>
         </div>
       </div>
     `;
   };
 
-  container.innerHTML = renderGroup('Online', online) + renderGroup('Offline', offline);
+  const renderGroup = (title, list, color = '') => {
+    if (list.length === 0) return '';
+    return `
+      <div class="mb-5">
+        <h4 class="px-2 mb-2 side-label flex items-center gap-2" ${color ? `style="color:${color}"` : ''}>${color ? `<span class="role-dot" style="--role:${color}"></span>` : ''}<span class="truncate">${title}</span> <span class="font-mono text-[#6c7397]">${list.length}</span></h4>
+        <div class="space-y-1">${list.sort(byStatus).map(memberRow).join('')}</div>
+      </div>
+    `;
+  };
+
+  const roleOf = (u) => getMemberRole(u.username);
+  const unassigned = allUsers.filter(u => !roleOf(u));
+
+  container.innerHTML = `
+    <div class="flex items-center justify-between gap-2 px-2 mb-5">
+      <div>
+        <h3 class="text-2xl font-extrabold text-white leading-none">Pessoas</h3>
+        <p class="text-xs text-[#8f96b8] mt-1">${online.length} online de ${allUsers.length}</p>
+      </div>
+      <div class="flex items-center gap-1">
+        ${isAdmin ? `<button type="button" onclick="openRolesModal()" title="Criar e apagar cargos" class="h-9 px-3 rounded-full inline-flex items-center gap-1.5 text-xs font-semibold text-[#b6bbd6] hover:text-white bg-white/[0.05] hover:bg-white/[0.1] cursor-pointer transition">${ic('tag', 'w-3.5 h-3.5')}Cargos</button>` : ''}
+        <button type="button" onclick="closeMobileDrawers()" aria-label="Fechar" class="icon-btn !rounded-full">${ic('x', 'w-5 h-5')}</button>
+      </div>
+    </div>
+    ${roles.map(r => renderGroup(escapeHtml(r.name), allUsers.filter(u => roleOf(u)?.id === r.id), safeRoleColor(r.color))).join('')}
+    ${renderGroup(roles.length ? 'Online, sem cargo' : 'Online agora', unassigned.filter(u => u.status !== 'offline'))}
+    ${renderGroup('Offline', unassigned.filter(u => u.status === 'offline'))}
+  `;
 }
 
 export function renderVoiceStage() {
@@ -352,56 +416,41 @@ export function renderVoiceStage() {
 
   const grid = document.getElementById('voice-participants-grid');
   const isCompact = !playerBox.classList.contains('hidden');
-  grid.className = isCompact
-    ? 'grid grid-cols-2 sm:grid-cols-4 gap-2.5 shrink-0'
-    : 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 flex-1';
+  grid.className = `circle-stage ${isCompact ? 'is-compact' : ''}`;
 
   grid.innerHTML = occupants.map(occ => {
     const occKey = normUser(occ.username);
     const isMe = occKey === me;
     const isSpeaking = Boolean(state.speakingPeers[occKey]);
-    const vol = getPeerVolume(occKey);
-    const volIcon = vol === 0 ? '🔇' : (vol < 50 ? '🔉' : '🔊');
+    const silencedByMe = !isMe && getPeerVolume(occKey) === 0;
+    const role = getMemberRole(occKey);
+    const size = isCompact ? 'w-14 h-14 text-xl' : 'w-24 h-24 text-4xl';
     return `
-      <div data-speaking-card="${occKey}" class="relative bg-[#1e1f22] border-2 ${isSpeaking ? 'speaking-card' : 'border-[#2b2d31]'} rounded-xl flex flex-col items-center justify-center p-4 ${isCompact ? 'min-h-[124px]' : 'min-h-[195px]'} transition">
-        ${isAdmin && !isMe ? `
-          <button type="button" onclick="adminKickFromVoice('${occ.username}', event)" title="Desconectar da Sala (Admin)" class="absolute top-2.5 left-2.5 flex items-center gap-1 bg-[#2b2d31] hover:bg-[#f23f43] text-[#dbdee1] hover:text-white text-[10px] font-bold px-2 py-1 rounded shadow cursor-pointer transition">
-            <span>👢 Expulsar</span>
-          </button>
-        ` : ''}
+      <div data-speaking-card="${occKey}" class="seat ${isSpeaking ? 'speaking-card' : ''}">
+        <div class="relative">
+          ${avatarHtml(occKey, occ, `${size} seat-ring ${isSpeaking ? 'speaking-ring' : ''}`, `data-speaking-avatar="${occKey}"`)}
+          ${occ.isMuted ? `<span title="Microfone desligado" class="absolute bottom-0 right-0 w-7 h-7 rounded-full bg-[#ff5a6a] text-white flex items-center justify-center border-[3px] border-[var(--bg)]">${ic('mic-off', 'w-3.5 h-3.5')}</span>` : ''}
+          ${silencedByMe ? `<span title="Você silenciou esta pessoa" class="absolute bottom-0 left-0 w-7 h-7 rounded-full bg-[#2a3156] text-[#b6bbd6] flex items-center justify-center border-[3px] border-[var(--bg)]">${ic('volume-off', 'w-3.5 h-3.5')}</span>` : ''}
+        </div>
+        <div class="flex items-center justify-center gap-0.5 max-w-full pl-2">
+          <span class="seat-name text-sm font-semibold text-white truncate">${escapeHtml(occ.name)}${isMe ? ' <span class="text-[#6c7397] font-normal">(você)</span>' : ''}</span>
+          <button type="button" onclick="openMemberMenu('${escapeHtml(occKey)}', event)" title="Opções de ${escapeHtml(occ.name)}" aria-label="Opções de ${escapeHtml(occ.name)}" aria-haspopup="menu" class="more-btn !w-7 !h-7">${ic('more', 'w-4 h-4')}</button>
+        </div>
+        ${role ? `<span class="-mt-2 inline-flex items-center gap-1.5 text-[11px] font-semibold" style="color:${safeRoleColor(role.color)}"><span class="role-dot" style="--role:${safeRoleColor(role.color)}"></span>${escapeHtml(role.name)}</span>` : ''}
         ${occ.isStreaming ? `
-          <button type="button" onclick="watchMemberStream('${occ.username}')" class="absolute top-2.5 right-2.5 flex items-center gap-1.5 bg-[#f23f43] hover:bg-[#da373c] text-white text-[10px] font-extrabold uppercase px-2 py-1 rounded shadow cursor-pointer">
-            <span class="w-1.5 h-1.5 rounded-full bg-white live-dot"></span>
-            <span>${state.watchingStreamId === occKey ? 'AO VIVO' : '▶ Assistir'}</span>
+          <button type="button" onclick="watchMemberStream('${escapeHtml(occKey)}')" class="flex items-center gap-1.5 bg-[#ff5a6a] hover:bg-[#ec4757] text-white text-[11px] font-semibold h-7 px-3 rounded-full cursor-pointer transition">
+            ${state.watchingStreamId === occKey ? '<span class="w-1.5 h-1.5 rounded-full bg-white live-dot"></span><span>Assistindo</span>' : `${ic('play', 'w-3 h-3')}<span>Assistir</span>`}
           </button>
-        ` : ''}
-        <div data-speaking-avatar="${occKey}" style="background:${occ.color || '#5865f2'}" class="${isCompact ? 'w-12 h-12 text-xl' : 'w-20 h-20 text-3xl'} rounded-full flex items-center justify-center text-white shadow-lg mb-2 transition-shadow ${isSpeaking ? 'speaking-ring' : ''}">
-          ${escapeHtml(occ.emoji || '😎')}
-        </div>
-        <div class="flex items-center gap-1.5 bg-black/50 px-2.5 py-1 rounded-md">
-          <span class="text-xs font-semibold text-white">${escapeHtml(occ.name)}${isMe ? ' (Você)' : ''}</span>
-          ${occ.isMuted ? `<span class="text-xs text-[#f23f43]">🔇</span>` : ''}
-        </div>
-        ${!isMe ? `
-          <div onclick="event.stopPropagation()" class="mt-2.5 flex items-center gap-2 bg-[#2b2d31]/90 border border-[#35373c] px-2.5 py-1 rounded-full w-full max-w-[180px]">
-            <button type="button" onclick="togglePeerLocalMute('${occKey}', event)" title="Silenciar/Ativar áudio deste participante" data-peer-vol-icon="${occKey}" class="text-xs leading-none cursor-pointer hover:scale-110 transition">${volIcon}</button>
-            <input type="range" min="0" max="100" value="${vol}" data-peer-vol-slider="${occKey}" oninput="setPeerVolume('${occKey}', this.value, event)" class="flex-1 h-1.5 accent-[#5865f2] cursor-pointer" />
-            <span data-peer-vol-label="${occKey}" class="text-[10px] font-mono text-[#b5bac1] w-7 text-right">${vol}%</span>
-          </div>
         ` : ''}
       </div>
     `;
-  }).join('');
+  }).join('') || '<p class="text-sm text-[#8f96b8]">Ninguém na roda ainda.</p>';
 
   const screenBtn = document.getElementById('stage-btn-screen');
   const screenTxt = document.getElementById('stage-btn-screen-text');
-  screenBtn.className = state.isSharingScreen
-    ? 'flex items-center gap-2 px-4 py-2.5 rounded-full bg-[#23a55a] hover:bg-[#1a8245] text-white text-xs font-semibold cursor-pointer transition'
-    : 'flex items-center gap-2 px-4 py-2.5 rounded-full bg-[#2b2d31] hover:bg-[#35373c] text-white text-xs font-semibold cursor-pointer transition';
-  screenTxt.textContent = state.isSharingScreen ? 'Parar Transmissão' : 'Compartilhar Tela';
-
-  document.getElementById('stage-btn-mute').className = `w-11 h-11 rounded-full ${state.isMuted ? 'bg-[#f23f43]' : 'bg-[#2b2d31] hover:bg-[#35373c]'} text-white flex items-center justify-center cursor-pointer transition`;
-  document.getElementById('stage-btn-deafen').className = `w-11 h-11 rounded-full ${state.isDeafened ? 'bg-[#f23f43]' : 'bg-[#2b2d31] hover:bg-[#35373c]'} text-white flex items-center justify-center cursor-pointer transition`;
+  screenBtn.classList.toggle('is-on', Boolean(state.isSharingScreen));
+  screenTxt.textContent = state.isSharingScreen ? 'Parar transmissão' : 'Compartilhar tela';
+  renderMeBar();
 }
 
 export function updateLiveJumpBanner() {
@@ -512,15 +561,15 @@ export const deleteMessage = async (msgId, e) => {
   if (state.isCloudReady) {
     try {
       await deleteDoc(docPath('messages', msgId));
-      showToast('🗑️ Mensagem apagada.');
+      showToast('Mensagem apagada.');
     } catch (err) {
       console.error('Erro ao apagar mensagem no Firestore:', err);
       state.messagesList = previousMessages;
       renderMessages();
-      showToast('❌ Erro de permissão no Firestore ao apagar mensagem.');
+      showToast('Erro de permissão no Firestore ao apagar mensagem.');
     }
   } else {
-    showToast('🗑️ Mensagem apagada.');
+    showToast('Mensagem apagada.');
   }
 };
 
@@ -578,26 +627,26 @@ export const insertEmoji = (emoji) => {
   document.getElementById('emoji-picker-popover').classList.add('hidden');
 };
 
+const PEOPLE_HIDDEN = 'translate-x-[calc(100%+24px)]';
+
 export const openMobileLeft = () => {
-  document.getElementById('servers-drawer').classList.remove('-translate-x-full');
   document.getElementById('channels-drawer').classList.remove('-translate-x-[320px]');
   document.getElementById('mobile-backdrop').classList.remove('hidden');
 };
 
 export const closeMobileDrawers = () => {
-  document.getElementById('servers-drawer').classList.add('-translate-x-full');
   document.getElementById('channels-drawer').classList.add('-translate-x-[320px]');
-  document.getElementById('members-drawer').classList.add('translate-x-full');
+  document.getElementById('members-drawer').classList.add(PEOPLE_HIDDEN);
   document.getElementById('mobile-backdrop').classList.add('hidden');
+  state.membersDrawerOpen = false;
 };
 
 export const toggleMembersDrawer = () => {
   const el = document.getElementById('members-drawer');
-  if (window.innerWidth < 768) {
-    el.classList.toggle('translate-x-full');
-    document.getElementById('mobile-backdrop').classList.toggle('hidden');
-  } else {
-    state.membersDrawerOpen = !state.membersDrawerOpen;
-    el.classList.toggle('hidden', !state.membersDrawerOpen);
-  }
+  const willOpen = el.classList.contains(PEOPLE_HIDDEN);
+  if (!willOpen) { closeMobileDrawers(); return; }
+  closeMobileDrawers();
+  el.classList.remove(PEOPLE_HIDDEN);
+  document.getElementById('mobile-backdrop').classList.remove('hidden');
+  state.membersDrawerOpen = true;
 };

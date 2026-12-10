@@ -45,7 +45,7 @@ export async function acquireMicrophone(forceReacquire = false) {
     return state.localMicStream;
   } catch (err) {
     logNetEvent('MIC', `Erro ao capturar microfone: ${err.name} - ${err.message}`);
-    showToast('Microfone não permitido! Abra o 🩺 Checklist no topo para liberar.');
+    showToast('Microfone não permitido! Abra o Checklist no topo para liberar.');
     return null;
   }
 }
@@ -721,7 +721,7 @@ export async function applyVideoQualityChange() {
       }).catch(() => {});
     }
     await adaptWebRTCQuality();
-    showToast(`🎥 Qualidade da transmissão: ${state.streamQuality.res === 'auto' ? 'Auto' : state.streamQuality.res + 'p'} · ${state.streamQuality.fps === 'auto' ? 'Auto FPS' : state.streamQuality.fps + 'fps'}`);
+    showToast(`Qualidade da transmissão: ${state.streamQuality.res === 'auto' ? 'Auto' : state.streamQuality.res + 'p'} · ${state.streamQuality.fps === 'auto' ? 'Auto FPS' : state.streamQuality.fps + 'fps'}`);
   } else if (state.watchingStreamId && state.isCloudReady && me) {
     await addDoc(colPath('webrtcSignals'), {
       from: me,
@@ -731,7 +731,7 @@ export async function applyVideoQualityChange() {
       fps: state.viewerQuality.fps,
       timestamp: Date.now()
     }).catch(() => {});
-    showToast(`📺 Qualidade ajustada: ${state.viewerQuality.res === 'auto' ? 'Auto' : state.viewerQuality.res + 'p'} · ${state.viewerQuality.fps === 'auto' ? 'Auto FPS' : state.viewerQuality.fps + 'fps'}`);
+    showToast(`Qualidade ajustada: ${state.viewerQuality.res === 'auto' ? 'Auto' : state.viewerQuality.res + 'p'} · ${state.viewerQuality.fps === 'auto' ? 'Auto FPS' : state.viewerQuality.fps + 'fps'}`);
   }
 }
 

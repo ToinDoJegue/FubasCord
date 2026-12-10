@@ -4,7 +4,7 @@
 import { state } from './state.js';
 import { initBackend } from './firebase.js';
 import { checkHostsHealth } from './network.js';
-import { showToast } from './utils.js';
+import { showToast, applyTheme, getSavedTheme } from './utils.js';
 import {
   updateAudioPrefToggle, updateAudioPrefSlider, updateAudioPrefDevice, resetAudioPrefsDefault,
   stopAudioSettingsPreview, toggleMicLoopbackTest, startAudioSettingsMeter,
@@ -20,7 +20,7 @@ import {
   toggleRegistrationsLock, handleSaveInviteCode, handleSaveNetworkConfig, switchToHost
 } from './admin.js';
 import {
-  selectRegEmoji, selectRegColor, switchAuthTab, handleRegister, handleLogin,
+  renderAuthPickers, selectRegEmoji, selectRegColor, switchAuthTab, handleRegister, handleLogin,
   continueSavedSession, clearSavedSession, logoutUser, setAutoLoginPreference, switchAccountKeepSaved
 } from './auth.js';
 import {
@@ -37,10 +37,17 @@ import {
 import {
   closeModal, closeModalOnBackdrop, openNetworkModal, openInviteModal, copyInviteLink, copyInviteCode,
   openProfileModal, handleSaveProfile, openCreateServerModal, handleCreateServer,
-  openCreateChannelModal, handleCreateChannel, openImageLightbox
+  openCreateChannelModal, handleCreateChannel, openImageLightbox,
+  refreshProfileAvatarPreview, selectProfileColor, handleProfilePhotoSelected, removeProfilePhoto, selectTheme,
+  openServerSettingsModal, handleSaveServerSettings, openEditChannelModal, handleSaveChannelEdit
 } from './modals.js';
+import { openMemberMenu, closeMemberMenu, toggleMemberAdmin, assignMemberRole, openRolesModal, pickRoleColor, handleCreateRole, deleteRole, refreshVoiceSeats } from './members.js';
+
+// Aplica o tema salvo neste aparelho antes de qualquer coisa aparecer
+applyTheme(getSavedTheme());
 
 Object.assign(window, {
+  openMemberMenu, closeMemberMenu, toggleMemberAdmin, assignMemberRole, openRolesModal, pickRoleColor, handleCreateRole, deleteRole, refreshVoiceSeats,
   checkHostsHealth,
   showToast,
   renderMessages,
@@ -121,6 +128,16 @@ Object.assign(window, {
   openCreateChannelModal,
   handleCreateChannel,
   openImageLightbox,
+  renderAuthPickers,
+  refreshProfileAvatarPreview,
+  selectProfileColor,
+  handleProfilePhotoSelected,
+  removeProfilePhoto,
+  selectTheme,
+  openServerSettingsModal,
+  handleSaveServerSettings,
+  openEditChannelModal,
+  handleSaveChannelEdit,
   openMobileLeft,
   closeMobileDrawers,
   toggleMembersDrawer

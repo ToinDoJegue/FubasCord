@@ -3,7 +3,7 @@
 // =========================================================================
 import { RTC_CONFIG } from './config.js';
 import { state } from './state.js';
-import { normUser, logNetEvent, copyTextSafe, formatBytesCompact, showToast, escapeHtml } from './utils.js';
+import { normUser, logNetEvent, copyTextSafe, formatBytesCompact, showToast, escapeHtml, ic, avatarHtml } from './utils.js';
 import { docPath, getDoc } from './firebase.js';
 import { getPeerVolume } from './audio.js';
 import { destroyPeerEntry, ensurePeerEntry } from './webrtc.js';
@@ -67,7 +67,7 @@ export async function collectPeerDiagnostics() {
       username: peerKey,
       name: vState?.name || uInfo?.name || peerKey,
       emoji: vState?.emoji || uInfo?.emoji || '😎',
-      color: vState?.color || uInfo?.color || '#5865f2',
+      color: vState?.color || uInfo?.color || '#6f7dff',
       isMutedRemote: Boolean(vState?.isMuted),
       isStreamingRemote: Boolean(vState?.isStreaming),
       localVolumePct: getPeerVolume(peerKey),
@@ -236,7 +236,7 @@ export const reconnectSinglePeer = async (peerUsername) => {
   logNetEvent('ACTION', `Reconexão manual solicitada com @${target}`);
   destroyPeerEntry(target);
   ensurePeerEntry(target);
-  showToast(`🔄 Reconectando com @${target}...`);
+  showToast(`Reconectando com @${target}...`);
   setTimeout(() => window.refreshPeerReportView(), 400);
 };
 
@@ -254,7 +254,7 @@ export const reconnectAllPeers = async () => {
     destroyPeerEntry(t);
     ensurePeerEntry(t);
   });
-  showToast(`🔄 Reconectando todos os participantes (${targets.length})...`);
+  showToast(`Reconectando todos os participantes (${targets.length})...`);
   setTimeout(() => window.refreshPeerReportView(), 500);
 };
 
@@ -275,20 +275,20 @@ export const refreshPeerReportView = async () => {
 
   if (probeEl) {
     if (!state.lastIceProbe) {
-      probeEl.innerHTML = '<span class="text-[#949ba4]">Ainda não testado — clique em ⚡ Testar TURN</span>';
+      probeEl.innerHTML = '<span class="text-[#8f96b8]">Ainda não testado — clique em Testar TURN</span>';
     } else {
       const hasOracle = state.lastIceProbe.relayIps.includes('129.148.57.27');
       const relayBadge = state.lastIceProbe.relay
-        ? `<span class="text-[#23a55a] font-bold">TURN=${hasOracle ? 'Oracle SP OK (129.148.57.27)' : `OK (${state.lastIceProbe.relayIps.join(', ')})`}</span>`
-        : '<span class="text-[#f23f43] font-bold">TURN=FALHOU (relay=false)</span>';
-      probeEl.innerHTML = `STUN=${state.lastIceProbe.srflx ? '<span class="text-[#23a55a] font-bold">OK</span>' : '<span class="text-[#f23f43] font-bold">FALHOU</span>'} · ${relayBadge} <span class="text-[#949ba4]">(${state.lastIceProbe.testedAt})</span>`;
+        ? `<span class="text-[#2ec98a] font-bold">TURN=${hasOracle ? 'Oracle SP OK (129.148.57.27)' : `OK (${state.lastIceProbe.relayIps.join(', ')})`}</span>`
+        : '<span class="text-[#ff5a6a] font-bold">TURN=FALHOU (relay=false)</span>';
+      probeEl.innerHTML = `STUN=${state.lastIceProbe.srflx ? '<span class="text-[#2ec98a] font-bold">OK</span>' : '<span class="text-[#ff5a6a] font-bold">FALHOU</span>'} · ${relayBadge} <span class="text-[#8f96b8]">(${state.lastIceProbe.testedAt})</span>`;
     }
   }
 
   const peers = await collectPeerDiagnostics();
   if (peers.length === 0) {
     container.innerHTML = `
-      <div class="bg-[#1e1f22] rounded-lg p-4 text-center text-xs text-[#949ba4]">
+      <div class="bg-[#0f1326] rounded-lg p-4 text-center text-xs text-[#8f96b8]">
         ${state.connectedVoiceChannelId ? 'Nenhum outro membro conectado nesta sala de voz no momento.' : 'Entre em uma sala de voz para inspecionar a conexão P2P detalhada com seus amigos.'}
       </div>
     `;
@@ -296,8 +296,8 @@ export const refreshPeerReportView = async () => {
     container.innerHTML = peers.map(p => {
       const isOk = p.connectionState === 'connected' || p.iceConnectionState === 'connected' || p.iceConnectionState === 'completed';
       const isFail = p.connectionState === 'failed' || p.iceConnectionState === 'failed';
-      const stateColor = isOk ? 'text-[#23a55a]' : (isFail ? 'text-[#f23f43]' : 'text-[#f0b232]');
-      const diagBg = isOk ? 'bg-[#23a55a]/10 border-[#23a55a]/30 text-[#dbdee1]' : (isFail ? 'bg-[#f23f43]/15 border-[#f23f43]/40 text-[#f23f43]' : 'bg-[#f0b232]/10 border-[#f0b232]/30 text-[#f0b232]');
+      const stateColor = isOk ? 'text-[#2ec98a]' : (isFail ? 'text-[#ff5a6a]' : 'text-[#ffb84a]');
+      const diagBg = isOk ? 'bg-[#2ec98a]/10 border-[#2ec98a]/30 text-[#e6e8f5]' : (isFail ? 'bg-[#ff5a6a]/15 border-[#ff5a6a]/40 text-[#ff5a6a]' : 'bg-[#ffb84a]/10 border-[#ffb84a]/30 text-[#ffb84a]');
 
       const routeLabel = p.route ? `${p.route.localType} ↔ ${p.route.remoteType}` : 'aguardando';
       const pingLabel = p.route?.rttMs != null ? `${p.route.rttMs} ms` : '-- ms';
@@ -316,23 +316,23 @@ export const refreshPeerReportView = async () => {
       const vOutLim = p.videoOut ? `Limitação: ${p.videoOut.limitation} · ${formatBytesCompact(p.videoOut.bytes)}` : 'Limitação: none';
 
       return `
-        <div class="bg-[#1e1f22] border border-[#35373c] rounded-lg p-3 space-y-2.5">
+        <div class="bg-[#0f1326] border border-[#222844] rounded-lg p-3 space-y-2.5">
           <div class="flex flex-wrap items-center justify-between gap-2">
             <div class="flex items-center gap-2 min-w-0">
-              <span style="background:${p.color}" class="w-7 h-7 rounded-full flex items-center justify-center text-xs text-white shrink-0">${escapeHtml(p.emoji)}</span>
+              ${avatarHtml(p.username, p, 'w-7 h-7 text-xs')}
               <div class="min-w-0">
                 <div class="flex items-center gap-1.5 flex-wrap">
                   <span class="text-xs font-bold text-white">${escapeHtml(p.name)}</span>
-                  <span class="text-[11px] text-[#949ba4]">@${escapeHtml(p.username)}</span>
-                  ${p.isMutedRemote ? `<span class="text-[10px] bg-[#f23f43]/20 text-[#f23f43] px-1.5 py-0.2 rounded font-semibold">🔇 Mutado</span>` : ''}
-                  ${p.isStreamingRemote ? `<span class="text-[10px] bg-[#f23f43] text-white px-1.5 py-0.2 rounded font-extrabold">AO VIVO</span>` : ''}
+                  <span class="text-[11px] text-[#8f96b8]">@${escapeHtml(p.username)}</span>
+                  ${p.isMutedRemote ? `<span class="text-[10px] bg-[#ff5a6a]/20 text-[#ff5a6a] px-1.5 py-0.2 rounded font-semibold">Mutado</span>` : ''}
+                  ${p.isStreamingRemote ? `<span class="text-[10px] bg-[#ff5a6a] text-white px-1.5 py-0.2 rounded font-extrabold">AO VIVO</span>` : ''}
                 </div>
-                <p class="text-[10px] text-[#949ba4] font-mono">Sig: ${p.signalingState} · Gather: ${p.iceGatheringState} · Vol. Local: ${p.localVolumePct}%</p>
+                <p class="text-[10px] text-[#8f96b8] font-mono">Sig: ${p.signalingState} · Gather: ${p.iceGatheringState} · Vol. Local: ${p.localVolumePct}%</p>
               </div>
             </div>
             <div class="flex items-center gap-2 shrink-0">
               <span class="text-[11px] font-mono font-bold ${stateColor}">${p.connectionState} / ${p.iceConnectionState}</span>
-              <button type="button" onclick="reconnectSinglePeer('${p.username}')" class="px-2.5 py-1 rounded bg-[#5865f2] hover:bg-[#4752c4] text-white text-[10px] font-semibold cursor-pointer transition">🔄 Reconectar</button>
+              <button type="button" onclick="reconnectSinglePeer('${p.username}')" class="px-2.5 py-1 rounded bg-[#6f7dff] hover:bg-[#5b69f0] text-white text-[10px] font-semibold cursor-pointer transition">Reconectar</button>
             </div>
           </div>
 
@@ -341,31 +341,31 @@ export const refreshPeerReportView = async () => {
           </div>
 
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[10px] font-mono">
-            <div class="bg-[#232428] border border-[#2b2d31] rounded p-2 space-y-0.5">
-              <div class="text-[#949cf7] font-sans font-bold uppercase text-[10px]">🌐 Rota & Latência</div>
-              <div class="text-white">Ping (RTT): <span class="text-[#23a55a] font-bold">${pingLabel}</span> · Banda: ${bwLabel}</div>
-              <div class="text-[#b5bac1] truncate" title="${escapeHtml(routeLabel)}">Par: ${escapeHtml(routeLabel)}</div>
-              <div class="text-[#949ba4] truncate">IPs: ${escapeHtml(p.route?.localAddress || '?')} ↔ ${escapeHtml(p.route?.remoteAddress || '?')}</div>
+            <div class="bg-[#11152a] border border-[#151a2e] rounded p-2 space-y-0.5">
+              <div class="text-[#a9b2ff] font-sans font-bold uppercase text-[10px]">Rota & Latência</div>
+              <div class="text-white">Ping (RTT): <span class="text-[#2ec98a] font-bold">${pingLabel}</span> · Banda: ${bwLabel}</div>
+              <div class="text-[#b6bbd6] truncate" title="${escapeHtml(routeLabel)}">Par: ${escapeHtml(routeLabel)}</div>
+              <div class="text-[#8f96b8] truncate">IPs: ${escapeHtml(p.route?.localAddress || '?')} ↔ ${escapeHtml(p.route?.remoteAddress || '?')}</div>
             </div>
 
-            <div class="bg-[#232428] border border-[#2b2d31] rounded p-2 space-y-0.5">
-              <div class="text-[#23a55a] font-sans font-bold uppercase text-[10px]">🎙️ Áudio (Voz Recebida / Enviada)</div>
+            <div class="bg-[#11152a] border border-[#151a2e] rounded p-2 space-y-0.5">
+              <div class="text-[#2ec98a] font-sans font-bold uppercase text-[10px]">Áudio (Voz Recebida / Enviada)</div>
               <div class="text-white">IN: ${aInText}</div>
-              <div class="text-[#b5bac1]">${aLossJitter}</div>
-              <div class="text-[#949ba4]">OUT: ${aOutText} · Track: ${escapeHtml(p.remoteTracks.audio.join(',') || 'nenhuma')}</div>
+              <div class="text-[#b6bbd6]">${aLossJitter}</div>
+              <div class="text-[#8f96b8]">OUT: ${aOutText} · Track: ${escapeHtml(p.remoteTracks.audio.join(',') || 'nenhuma')}</div>
             </div>
 
-            <div class="bg-[#232428] border border-[#2b2d31] rounded p-2 space-y-0.5">
-              <div class="text-[#f0b232] font-sans font-bold uppercase text-[10px]">🖥️ Vídeo Recebido (Live IN)</div>
+            <div class="bg-[#11152a] border border-[#151a2e] rounded p-2 space-y-0.5">
+              <div class="text-[#ffb84a] font-sans font-bold uppercase text-[10px]">Vídeo Recebido (Live IN)</div>
               <div class="text-white">${escapeHtml(vInRes)}</div>
-              <div class="text-[#b5bac1]">${escapeHtml(vInFrames)}</div>
-              <div class="text-[#949ba4]">Dados: ${p.videoIn ? formatBytesCompact(p.videoIn.bytes) : '0 B'}</div>
+              <div class="text-[#b6bbd6]">${escapeHtml(vInFrames)}</div>
+              <div class="text-[#8f96b8]">Dados: ${p.videoIn ? formatBytesCompact(p.videoIn.bytes) : '0 B'}</div>
             </div>
 
-            <div class="bg-[#232428] border border-[#2b2d31] rounded p-2 space-y-0.5">
-              <div class="text-[#eb459e] font-sans font-bold uppercase text-[10px]">📤 Vídeo Enviado (Sua Tela OUT)</div>
+            <div class="bg-[#11152a] border border-[#151a2e] rounded p-2 space-y-0.5">
+              <div class="text-[#ff78c4] font-sans font-bold uppercase text-[10px]">Vídeo Enviado (Sua Tela OUT)</div>
               <div class="text-white">${escapeHtml(vOutRes)}</div>
-              <div class="text-[#b5bac1]">${escapeHtml(vOutLim)}</div>
+              <div class="text-[#b6bbd6]">${escapeHtml(vOutLim)}</div>
             </div>
           </div>
         </div>
@@ -388,7 +388,7 @@ export const copyDiagnosticReport = async () => {
   const report = await buildFullDiagnosticReport();
   const json = JSON.stringify(report, null, 2);
   copyTextSafe(json);
-  showToast('📋 Relatório técnico completo copiado! Cole no chat para análise.');
+  showToast('Relatório técnico completo copiado! Cole no chat para análise.');
 };
 
 export const downloadDiagnosticReport = async () => {
@@ -401,7 +401,7 @@ export const downloadDiagnosticReport = async () => {
   a.download = `fubascord-report-${Date.now()}.json`;
   a.click();
   URL.revokeObjectURL(url);
-  showToast('⬇️ Relatório .json completo baixado!');
+  showToast('Relatório .json completo baixado!');
 };
 
 export const openPeerReportModal = () => {
@@ -409,48 +409,48 @@ export const openPeerReportModal = () => {
     <div class="p-5 space-y-3.5 max-h-[90vh] overflow-y-auto">
       <div class="flex items-center justify-between gap-2">
         <div>
-          <h3 class="text-lg font-bold text-white">🛠️ Testador P2P & Reportador Completo</h3>
-          <p class="text-xs text-[#949ba4]">Telemetria detalhada de voz, vídeo, FPS, perda de pacotes, rota TURN e logs</p>
+          <h3 class="text-lg font-bold text-white">Testador P2P & Reportador Completo</h3>
+          <p class="text-xs text-[#8f96b8]">Telemetria detalhada de voz, vídeo, FPS, perda de pacotes, rota TURN e logs</p>
         </div>
-        <button type="button" onclick="closeModal()" class="text-[#949ba4] hover:text-white cursor-pointer">✕</button>
+        <button type="button" onclick="closeModal()" class="text-[#8f96b8] hover:text-white cursor-pointer" aria-label="Fechar">${ic('x', 'w-5 h-5')}</button>
       </div>
 
-      <div class="bg-[#232428] border border-[#35373c] rounded-lg p-3 flex flex-wrap items-center justify-between gap-2">
+      <div class="bg-[#11152a] border border-[#222844] rounded-lg p-3 flex flex-wrap items-center justify-between gap-2">
         <div class="min-w-0">
-          <p class="text-[11px] font-bold uppercase text-[#949ba4]">Teste de Servidor STUN / TURN (Oracle SP)</p>
+          <p class="text-[11px] font-bold uppercase text-[#8f96b8]">Teste de Servidor STUN / TURN (Oracle SP)</p>
           <p id="probe-status-text" class="text-xs text-white mt-0.5">Aguardando teste...</p>
         </div>
         <div class="flex items-center gap-1.5 shrink-0">
-          <button type="button" onclick="refreshPeerReportView()" class="px-2.5 py-1.5 rounded bg-[#383a40] hover:bg-[#43464d] text-white text-xs font-semibold cursor-pointer">🔄 Atualizar</button>
-          <button type="button" onclick="reconnectAllPeers()" class="px-2.5 py-1.5 rounded bg-[#f0b232]/20 hover:bg-[#f0b232]/35 text-[#f0b232] text-xs font-semibold cursor-pointer">🔧 Reconectar Todos</button>
-          <button type="button" onclick="triggerIceProbeInModal()" class="px-3 py-1.5 rounded bg-[#5865f2] hover:bg-[#4752c4] text-white text-xs font-semibold cursor-pointer">⚡ Testar TURN</button>
+          <button type="button" onclick="refreshPeerReportView()" class="px-2.5 py-1.5 rounded bg-[#1d2340] hover:bg-[#2f3760] text-white text-xs font-semibold cursor-pointer">Atualizar</button>
+          <button type="button" onclick="reconnectAllPeers()" class="px-2.5 py-1.5 rounded bg-[#ffb84a]/20 hover:bg-[#ffb84a]/35 text-[#ffb84a] text-xs font-semibold cursor-pointer">Reconectar Todos</button>
+          <button type="button" onclick="triggerIceProbeInModal()" class="px-3 py-1.5 rounded bg-[#6f7dff] hover:bg-[#5b69f0] text-white text-xs font-semibold cursor-pointer">Testar TURN</button>
         </div>
       </div>
 
       <div class="space-y-2">
-        <p class="text-[11px] font-bold uppercase text-[#949ba4]">Conexões Ativas & Métricas em Tempo Real</p>
+        <p class="text-[11px] font-bold uppercase text-[#8f96b8]">Conexões Ativas & Métricas em Tempo Real</p>
         <div id="peer-report-list" class="space-y-2.5"></div>
       </div>
 
       <div class="space-y-1.5">
-        <label class="block text-[11px] font-bold uppercase text-[#949ba4]">📝 Reportar Problema (descreva o que aconteceu)</label>
-        <input id="report-problem-desc" type="text" placeholder="Ex: Não escuto o Kassak / Live do Maykiin travando FPS" class="w-full bg-[#1e1f22] text-white rounded px-3 py-2 text-xs outline-none focus:ring-2 focus:ring-[#5865f2]" />
+        <label class="block text-[11px] font-bold uppercase text-[#8f96b8]">Reportar Problema (descreva o que aconteceu)</label>
+        <input id="report-problem-desc" type="text" placeholder="Ex: Não escuto o Kassak / Live do Maykiin travando FPS" class="w-full bg-[#0f1326] text-white rounded px-3 py-2 text-xs outline-none focus:ring-2 focus:ring-[#6f7dff]" />
       </div>
 
       <div class="space-y-1">
-        <p class="text-[11px] font-bold uppercase text-[#949ba4]">Últimos Eventos Técnicos (até 40 registros)</p>
-        <pre id="peer-report-logs" class="bg-[#111214] text-[#b5bac1] text-[10px] font-mono p-2.5 rounded-lg max-h-36 overflow-y-auto whitespace-pre-wrap selectable"></pre>
+        <p class="text-[11px] font-bold uppercase text-[#8f96b8]">Últimos Eventos Técnicos (até 40 registros)</p>
+        <pre id="peer-report-logs" class="bg-[#0a0d1a] text-[#b6bbd6] text-[10px] font-mono p-2.5 rounded-lg max-h-36 overflow-y-auto whitespace-pre-wrap selectable"></pre>
       </div>
 
-      <details ontoggle="if(this.open) refreshPeerReportView()" class="bg-[#232428] border border-[#35373c] rounded-lg px-3 py-2">
-        <summary class="text-[11px] font-bold uppercase text-[#949cf7] cursor-pointer select-none">🔎 Inspecionar JSON Completo do Relatório</summary>
-        <pre id="peer-report-json-preview" class="mt-2 bg-[#111214] text-[#23a55a] text-[10px] font-mono p-2.5 rounded max-h-48 overflow-y-auto whitespace-pre-wrap selectable">Carregando...</pre>
+      <details ontoggle="if(this.open) refreshPeerReportView()" class="bg-[#11152a] border border-[#222844] rounded-lg px-3 py-2">
+        <summary class="text-[11px] font-bold uppercase text-[#a9b2ff] cursor-pointer select-none">Inspecionar JSON Completo do Relatório</summary>
+        <pre id="peer-report-json-preview" class="mt-2 bg-[#0a0d1a] text-[#2ec98a] text-[10px] font-mono p-2.5 rounded max-h-48 overflow-y-auto whitespace-pre-wrap selectable">Carregando...</pre>
       </details>
 
-      <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[#26272d]">
-        <button type="button" onclick="downloadDiagnosticReport()" class="px-3 py-2 rounded bg-[#383a40] hover:bg-[#43464d] text-white text-xs font-semibold cursor-pointer">⬇️ Baixar .json</button>
+      <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[#1f2542]">
+        <button type="button" onclick="downloadDiagnosticReport()" class="px-3 py-2 rounded bg-[#1d2340] hover:bg-[#2f3760] text-white text-xs font-semibold cursor-pointer">Baixar .json</button>
         <div class="flex items-center gap-2">
-          <button type="button" onclick="copyDiagnosticReport()" class="px-4 py-2 rounded bg-[#23a55a] hover:bg-[#1a8245] text-white text-xs font-semibold cursor-pointer">📋 Copiar Relatório Completo</button>
+          <button type="button" onclick="copyDiagnosticReport()" class="px-4 py-2 rounded bg-[#2ec98a] hover:bg-[#24ab74] text-white text-xs font-semibold cursor-pointer">Copiar Relatório Completo</button>
         </div>
       </div>
     </div>
@@ -494,8 +494,8 @@ export const playDiagTestBeep = () => {
 
     const el = document.getElementById('diag-speaker-status');
     if (el) {
-      el.className = 'text-xs font-bold text-[#23a55a]';
-      el.textContent = '✅ Som tocado! Se você ouviu 3 notas, o áudio está liberado.';
+      el.className = 'text-xs font-bold text-[#2ec98a]';
+      el.textContent = 'Som tocado! Se você ouviu 3 notas, o áudio está liberado.';
     }
   } catch (e) {
     showToast('Clique na tela antes de testar o áudio.');
@@ -510,16 +510,16 @@ export const runFullDiagnostics = async () => {
     const desc = document.getElementById(`diag-desc-${id}`);
     if (badge) {
       if (statusState === 'ok') {
-        badge.className = 'px-2 py-0.5 rounded text-[11px] font-bold bg-[#23a55a]/20 text-[#23a55a]';
-        badge.textContent = '✓ OK';
+        badge.className = 'px-2 py-0.5 rounded text-[11px] font-bold bg-[#2ec98a]/20 text-[#2ec98a]';
+        badge.textContent = 'OK';
       } else if (statusState === 'warn') {
-        badge.className = 'px-2 py-0.5 rounded text-[11px] font-bold bg-[#f0b232]/20 text-[#f0b232]';
-        badge.textContent = '⚠ Atenção';
+        badge.className = 'px-2 py-0.5 rounded text-[11px] font-bold bg-[#ffb84a]/20 text-[#ffb84a]';
+        badge.textContent = 'Atenção';
       } else if (statusState === 'err') {
-        badge.className = 'px-2 py-0.5 rounded text-[11px] font-bold bg-[#f23f43]/20 text-[#f23f43]';
-        badge.textContent = '✕ Falhou';
+        badge.className = 'px-2 py-0.5 rounded text-[11px] font-bold bg-[#ff5a6a]/20 text-[#ff5a6a]';
+        badge.textContent = 'Falhou';
       } else {
-        badge.className = 'px-2 py-0.5 rounded text-[11px] font-bold bg-[#5865f2]/20 text-[#949cf7]';
+        badge.className = 'px-2 py-0.5 rounded text-[11px] font-bold bg-[#6f7dff]/20 text-[#a9b2ff]';
         badge.textContent = 'Testando...';
       }
     }
@@ -594,60 +594,60 @@ export const openDiagnosticsModal = () => {
     <div class="p-5 space-y-3.5 max-h-[90vh] overflow-y-auto">
       <div class="flex items-center justify-between">
         <div>
-          <h3 class="text-lg font-bold text-white">🩺 Checklist de Verificação Inicial</h3>
-          <p class="text-xs text-[#949ba4]">Confirme se microfone, som e roteador estão liberados antes da call</p>
+          <h3 class="text-lg font-bold text-white">Checklist de Verificação Inicial</h3>
+          <p class="text-xs text-[#8f96b8]">Confirme se microfone, som e roteador estão liberados antes da call</p>
         </div>
-        <button type="button" onclick="closeModal()" class="text-[#949ba4] hover:text-white cursor-pointer">✕</button>
+        <button type="button" onclick="closeModal()" class="text-[#8f96b8] hover:text-white cursor-pointer" aria-label="Fechar">${ic('x', 'w-5 h-5')}</button>
       </div>
 
       <div class="space-y-2.5">
-        <div class="bg-[#232428] border border-[#35373c] rounded-lg p-3">
+        <div class="bg-[#11152a] border border-[#222844] rounded-lg p-3">
           <div class="flex items-center justify-between">
             <span class="text-xs font-bold text-white">1. Conexão Segura (HTTPS)</span>
-            <span id="diag-badge-https" class="px-2 py-0.5 rounded text-[11px] font-bold bg-[#35373c] text-[#b5bac1]">Aguardando</span>
+            <span id="diag-badge-https" class="px-2 py-0.5 rounded text-[11px] font-bold bg-[#222844] text-[#b6bbd6]">Aguardando</span>
           </div>
-          <p id="diag-desc-https" class="text-[11px] text-[#949ba4] mt-1">Necessário para liberar áudio e vídeo no navegador.</p>
+          <p id="diag-desc-https" class="text-[11px] text-[#8f96b8] mt-1">Necessário para liberar áudio e vídeo no navegador.</p>
         </div>
 
-        <div class="bg-[#232428] border border-[#35373c] rounded-lg p-3">
+        <div class="bg-[#11152a] border border-[#222844] rounded-lg p-3">
           <div class="flex items-center justify-between">
             <span class="text-xs font-bold text-white">2. Servidor em Tempo Real (Firebase)</span>
-            <span id="diag-badge-firebase" class="px-2 py-0.5 rounded text-[11px] font-bold bg-[#35373c] text-[#b5bac1]">Aguardando</span>
+            <span id="diag-badge-firebase" class="px-2 py-0.5 rounded text-[11px] font-bold bg-[#222844] text-[#b6bbd6]">Aguardando</span>
           </div>
-          <p id="diag-desc-firebase" class="text-[11px] text-[#949ba4] mt-1">Sincronização das salas, chat e sinalização da chamada.</p>
+          <p id="diag-desc-firebase" class="text-[11px] text-[#8f96b8] mt-1">Sincronização das salas, chat e sinalização da chamada.</p>
         </div>
 
-        <div class="bg-[#232428] border border-[#35373c] rounded-lg p-3 space-y-2">
+        <div class="bg-[#11152a] border border-[#222844] rounded-lg p-3 space-y-2">
           <div class="flex items-center justify-between">
             <span class="text-xs font-bold text-white">3. Microfone & Captação de Voz</span>
-            <span id="diag-badge-mic" class="px-2 py-0.5 rounded text-[11px] font-bold bg-[#35373c] text-[#b5bac1]">Aguardando</span>
+            <span id="diag-badge-mic" class="px-2 py-0.5 rounded text-[11px] font-bold bg-[#222844] text-[#b6bbd6]">Aguardando</span>
           </div>
-          <p id="diag-desc-mic" class="text-[11px] text-[#949ba4]">Fale perto do microfone para ver o nível abaixo subir.</p>
-          <div class="w-full h-2.5 bg-[#1e1f22] rounded-full overflow-hidden">
-            <div id="diag-mic-meter" class="h-full bg-[#23a55a] transition-all duration-75" style="width: 0%"></div>
+          <p id="diag-desc-mic" class="text-[11px] text-[#8f96b8]">Fale perto do microfone para ver o nível abaixo subir.</p>
+          <div class="w-full h-2.5 bg-[#0f1326] rounded-full overflow-hidden">
+            <div id="diag-mic-meter" class="h-full bg-[#2ec98a] transition-all duration-75" style="width: 0%"></div>
           </div>
         </div>
 
-        <div class="bg-[#232428] border border-[#35373c] rounded-lg p-3 flex items-center justify-between gap-2">
+        <div class="bg-[#11152a] border border-[#222844] rounded-lg p-3 flex items-center justify-between gap-2">
           <div>
             <span class="text-xs font-bold text-white block">4. Saída de Áudio (Fone / Caixa)</span>
-            <p id="diag-speaker-status" class="text-[11px] text-[#949ba4] mt-0.5">Clique ao lado para tocar um som de teste.</p>
+            <p id="diag-speaker-status" class="text-[11px] text-[#8f96b8] mt-0.5">Clique ao lado para tocar um som de teste.</p>
           </div>
-          <button type="button" onclick="playDiagTestBeep()" class="px-3 py-1.5 rounded bg-[#383a40] hover:bg-[#5865f2] text-white text-xs font-semibold cursor-pointer shrink-0 transition">🔊 Ouvir Bip</button>
+          <button type="button" onclick="playDiagTestBeep()" class="px-3 py-1.5 rounded bg-[#1d2340] hover:bg-[#6f7dff] text-white text-xs font-semibold cursor-pointer shrink-0 transition">Ouvir Bip</button>
         </div>
 
-        <div class="bg-[#232428] border border-[#35373c] rounded-lg p-3">
+        <div class="bg-[#11152a] border border-[#222844] rounded-lg p-3">
           <div class="flex items-center justify-between">
             <span class="text-xs font-bold text-white">5. Roteador / Firewall (Sem Delay)</span>
-            <span id="diag-badge-webrtc" class="px-2 py-0.5 rounded text-[11px] font-bold bg-[#35373c] text-[#b5bac1]">Aguardando</span>
+            <span id="diag-badge-webrtc" class="px-2 py-0.5 rounded text-[11px] font-bold bg-[#222844] text-[#b6bbd6]">Aguardando</span>
           </div>
-          <p id="diag-desc-webrtc" class="text-[11px] text-[#949ba4] mt-1">Verifica se seu Wi-Fi libera conexão P2P e TURN Oracle SP.</p>
+          <p id="diag-desc-webrtc" class="text-[11px] text-[#8f96b8] mt-1">Verifica se seu Wi-Fi libera conexão P2P e TURN Oracle SP.</p>
         </div>
       </div>
 
-      <div class="flex items-center justify-between pt-2 border-t border-[#26272d]">
-        <button type="button" onclick="runFullDiagnostics()" class="px-3.5 py-2 rounded bg-[#5865f2] hover:bg-[#4752c4] text-white text-xs font-semibold cursor-pointer">🔄 Rodar Teste Novamente</button>
-        <button type="button" onclick="closeModal()" class="px-4 py-2 rounded bg-[#23a55a] hover:bg-[#1a8245] text-white text-xs font-semibold cursor-pointer">Tudo Pronto</button>
+      <div class="flex items-center justify-between pt-2 border-t border-[#1f2542]">
+        <button type="button" onclick="runFullDiagnostics()" class="px-3.5 py-2 rounded bg-[#6f7dff] hover:bg-[#5b69f0] text-white text-xs font-semibold cursor-pointer">Rodar Teste Novamente</button>
+        <button type="button" onclick="closeModal()" class="px-4 py-2 rounded bg-[#2ec98a] hover:bg-[#24ab74] text-white text-xs font-semibold cursor-pointer">Tudo Pronto</button>
       </div>
     </div>
   `);

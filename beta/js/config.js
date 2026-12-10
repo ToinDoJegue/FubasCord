@@ -37,7 +37,7 @@ export const RTC_CONFIG = {
 };
 
 export const AVATAR_EMOJIS = ['😎', '🦊', '🐱', '🐼', '🐸', '🦁', '🐙', '👾', '🚀', '🎮', '🎧', '🔥'];
-export const AVATAR_COLORS = ['#5865f2', '#23a55a', '#f23f43', '#f0b232', '#eb459e', '#00a8fc'];
+export const AVATAR_COLORS = ['#6f7dff', '#2ec98a', '#ff5a6a', '#ffb84a', '#ff78c4', '#5cc6ff'];
 export const QUICK_EMOJIS = ['😂', '🔥', '❤️', '👍', '👀', '🎉', '💀', '😭', '🤝', '🚀', '💯', '😮', '🤣', '👏'];
 export const DEFAULT_INVITE_CODE = 'FUBA2026';
 

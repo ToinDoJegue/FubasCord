@@ -3,7 +3,7 @@
 // =========================================================================
 import { DEFAULT_AUDIO_PREFS } from './config.js';
 import { state } from './state.js';
-import { normUser, logNetEvent, showToast, escapeHtml } from './utils.js';
+import { normUser, logNetEvent, showToast, escapeHtml, ic } from './utils.js';
 import { acquireMicrophone } from './webrtc.js';
 
 export function getAudioPrefsStorageKey() {
@@ -166,7 +166,7 @@ export const updateAudioPrefToggle = async (key, checked) => {
   if (needsHardwareConstraint && state.micPreviewStream && !state.connectedVoiceChannelId) {
     window.startAudioSettingsMeter(true);
   }
-  showToast(checked ? '✅ Melhoria de áudio ativada' : '⚪ Melhoria de áudio desativada');
+  showToast(checked ? 'Melhoria de áudio ativada' : 'Melhoria de áudio desativada');
 };
 
 export const updateAudioPrefSlider = (key, val) => {
@@ -186,14 +186,14 @@ export const updateAudioPrefDevice = async (deviceId) => {
   state.audioPrefs.deviceId = deviceId || 'default';
   await applyAudioPrefsLive(true);
   window.startAudioSettingsMeter(true);
-  showToast('🎙️ Microfone alterado!');
+  showToast('Microfone alterado!');
 };
 
 export const resetAudioPrefsDefault = async () => {
   state.audioPrefs = { ...DEFAULT_AUDIO_PREFS };
   await applyAudioPrefsLive(true);
   window.openProfileModal('audio');
-  showToast('🔄 Configurações de áudio restauradas para o padrão recomendado!');
+  showToast('Configurações de áudio restauradas para o padrão recomendado!');
 };
 
 export const stopAudioSettingsPreview = () => {
@@ -219,8 +219,8 @@ export const toggleMicLoopbackTest = async () => {
     state.micLoopbackAudioEl.srcObject = null;
     state.micLoopbackAudioEl = null;
     if (btn) {
-      btn.className = 'px-3 py-1.5 rounded bg-[#383a40] hover:bg-[#5865f2] text-white text-xs font-semibold cursor-pointer transition';
-      btn.textContent = '🎧 Ouvir Minha Voz';
+      btn.className = 'px-3 py-1.5 rounded bg-[#1d2340] hover:bg-[#6f7dff] text-white text-xs font-semibold cursor-pointer transition';
+      btn.textContent = 'Ouvir Minha Voz';
     }
     return;
   }
@@ -236,8 +236,8 @@ export const toggleMicLoopbackTest = async () => {
   state.micLoopbackAudioEl.volume = 1.0;
   state.micLoopbackAudioEl.play().catch(() => {});
   if (btn) {
-    btn.className = 'px-3 py-1.5 rounded bg-[#23a55a] hover:bg-[#1a8245] text-white text-xs font-semibold cursor-pointer transition';
-    btn.textContent = '⏹️ Parar Retorno';
+    btn.className = 'px-3 py-1.5 rounded bg-[#2ec98a] hover:bg-[#24ab74] text-white text-xs font-semibold cursor-pointer transition';
+    btn.textContent = 'Parar Retorno';
   }
   window.startAudioSettingsMeter(false);
 };
@@ -295,7 +295,7 @@ export const startAudioSettingsMeter = async (forceReacquire = false) => {
       const pct = Math.min(100, Math.round(avg * 2.2));
       bar.style.width = `${pct}%`;
       const gated = state.audioPrefs.noiseGate && avg < (state.audioPrefs.gateThreshold || 14);
-      bar.style.backgroundColor = gated ? '#80848e' : '#23a55a';
+      bar.style.backgroundColor = gated ? '#6c7397' : '#2ec98a';
       state.micPreviewAnimFrame = requestAnimationFrame(tick);
     };
     tick();
@@ -330,7 +330,7 @@ export const setPeerVolume = (rawPeerUsername, val, e) => {
     el.textContent = `${vol}%`;
   });
   document.querySelectorAll(`[data-peer-vol-icon="${key}"]`).forEach(el => {
-    el.textContent = vol === 0 ? '🔇' : (vol < 50 ? '🔉' : '🔊');
+    el.innerHTML = ic(vol === 0 ? 'volume-off' : (vol < 50 ? 'volume-low' : 'volume'), 'w-4 h-4');
   });
   document.querySelectorAll(`[data-peer-vol-slider="${key}"]`).forEach(el => {
     if (Number(el.value) !== vol) el.value = vol;
@@ -398,7 +398,7 @@ export function applySpeakingVisualsForUser(key, isSpeaking) {
   });
   document.querySelectorAll(`[data-speaking-card="${key}"]`).forEach(el => {
     el.classList.toggle('speaking-card', isSpeaking);
-    el.classList.toggle('border-[#2b2d31]', !isSpeaking);
+    el.classList.toggle('border-[#1f2542]', !isSpeaking);
   });
   if (state.currentUser && key === normUser(state.currentUser.username)) {
     const meAv = document.getElementById('me-avatar');

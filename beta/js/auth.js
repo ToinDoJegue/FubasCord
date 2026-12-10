@@ -3,17 +3,21 @@
 // =========================================================================
 import { AVATAR_EMOJIS, AVATAR_COLORS, DEFAULT_INVITE_CODE } from './config.js';
 import { state } from './state.js';
-import { normUser, hashPassword, showToast, applyRegistrationLockUI } from './utils.js';
+import { normUser, hashPassword, showToast, applyRegistrationLockUI, escapeHtml, paintAvatarEl, applyTheme } from './utils.js';
 import { docPath, setDoc, getDoc, updateDoc, deleteDoc } from './firebase.js';
 import { loadUserAudioPrefs } from './audio.js';
 import { renderAll } from './ui.js';
 
 export function renderAuthPickers() {
-  document.getElementById('reg-emoji-picker').innerHTML = AVATAR_EMOJIS.slice(0, 8).map(e => `
-    <button type="button" onclick="selectRegEmoji('${e}')" class="w-7 h-7 rounded flex items-center justify-center text-base cursor-pointer ${state.selectedRegEmoji === e ? 'bg-[#5865f2]' : 'hover:bg-[#313338]'}">${e}</button>
-  `).join('');
-  document.getElementById('reg-color-picker').innerHTML = AVATAR_COLORS.slice(0, 4).map(c => `
-    <button type="button" onclick="selectRegColor('${c}')" style="background:${c}" class="w-5 h-5 rounded-full cursor-pointer ${state.selectedRegColor === c ? 'ring-2 ring-white' : ''}"></button>
+  const nick = document.getElementById('reg-name')?.value || '';
+  const letter = (Array.from(nick.trim())[0] || '?').toUpperCase();
+  document.getElementById('reg-emoji-picker').innerHTML = `
+    <div class="flex items-center gap-2.5">
+      <div style="background:${state.selectedRegColor}" class="w-9 h-9 rounded-full flex items-center justify-center font-display font-bold text-white">${escapeHtml(letter)}</div>
+      <span class="text-xs text-[#8f96b8] leading-tight">Inicial do apelido.<br>Foto você coloca no perfil.</span>
+    </div>`;
+  document.getElementById('reg-color-picker').innerHTML = AVATAR_COLORS.map(c => `
+    <button type="button" onclick="selectRegColor('${c}')" style="background:${c}" aria-label="Cor ${c}" class="w-5 h-5 rounded-full cursor-pointer transition ${state.selectedRegColor === c ? 'ring-2 ring-offset-2 ring-offset-[#0f1326] ring-white' : 'opacity-70 hover:opacity-100'}"></button>
   `).join('');
 }
 
@@ -24,8 +28,8 @@ export const switchAuthTab = (tab) => {
   const isLogin = tab === 'login';
   document.getElementById('form-login').classList.toggle('hidden', !isLogin);
   document.getElementById('form-register').classList.toggle('hidden', isLogin);
-  document.getElementById('tab-login').className = `py-1.5 text-sm font-semibold rounded-md transition cursor-pointer ${isLogin ? 'bg-[#5865f2] text-white' : 'text-[#b5bac1] hover:text-white'}`;
-  document.getElementById('tab-register').className = `py-1.5 text-sm font-semibold rounded-md transition cursor-pointer ${!isLogin ? 'bg-[#5865f2] text-white' : 'text-[#b5bac1] hover:text-white'}`;
+  document.getElementById('tab-login').className = `py-2 text-sm font-semibold rounded-full transition cursor-pointer ${isLogin ? 'bg-[#6f7dff] text-white' : 'text-[#b6bbd6] hover:text-white'}`;
+  document.getElementById('tab-register').className = `py-2 text-sm font-semibold rounded-full transition cursor-pointer ${!isLogin ? 'bg-[#6f7dff] text-white' : 'text-[#b6bbd6] hover:text-white'}`;
   if (!isLogin) applyRegistrationLockUI();
 };
 
@@ -143,6 +147,7 @@ export function completeSignIn(user, openChecklist = false, autoLogin = false) {
   state.currentUser = normalized;
   state.pendingSavedUser = null;
   state.usersMap[normalized.username] = normalized;
+  if (normalized.theme) applyTheme(normalized.theme);
   loadUserAudioPrefs();
   localStorage.setItem('fubascord_session', JSON.stringify({
     username: normalized.username,
@@ -165,8 +170,7 @@ export function showSavedSessionCard(user) {
   const nameEl = document.getElementById('saved-session-name');
   const userEl = document.getElementById('saved-session-user');
   if (!card || !user) return;
-  av.textContent = user.emoji || '😎';
-  av.style.backgroundColor = user.color || '#5865f2';
+  paintAvatarEl(av, user);
   nameEl.textContent = user.name || user.username;
   userEl.textContent = `@${normUser(user.username)}`;
   card.classList.remove('hidden');
@@ -254,8 +258,8 @@ export const setAutoLoginPreference = (enabled) => {
       autoLogin: Boolean(enabled)
     }));
     showToast(enabled
-      ? '✅ Login automático ativado para próximas visitas.'
-      : '🔓 Login automático desativado! Na próxima visita vai parar na tela de login.');
+      ? 'Login automático ativado para próximas visitas.'
+      : 'Login automático desativado! Na próxima visita vai parar na tela de login.');
   } catch (e) {}
 };
 

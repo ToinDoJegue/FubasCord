@@ -70,16 +70,105 @@ export function showToast(text) {
   el._t = setTimeout(() => el.classList.add('hidden'), 3200);
 }
 
+// Ícone em traço do sprite definido no index.html (ex: ic('trash', 'w-4 h-4'))
+export function ic(name, cls = 'w-4 h-4') {
+  return `<svg class="ic ${cls}" aria-hidden="true"><use href="#i-${name}"/></svg>`;
+}
+
+// ---------- Avatares: foto de perfil ou inicial do apelido ----------
+const isSafePhoto = (p) => typeof p === 'string' && /^data:image\/(jpeg|png|webp);base64,[a-z0-9+/=]+$/i.test(p);
+
+export function avatarParts(key, fallback = {}) {
+  const k = normUser(key);
+  const u = state.usersMap[k] || (state.currentUser && normUser(state.currentUser.username) === k ? state.currentUser : {}) || {};
+  const name = String(u.name || fallback.name || k || '?').trim();
+  return {
+    photo: isSafePhoto(u.photo) ? u.photo : (isSafePhoto(fallback.photo) ? fallback.photo : ''),
+    color: u.color || fallback.color || '#6f7dff',
+    letter: (Array.from(name)[0] || '?').toUpperCase()
+  };
+}
+
+// Retorna o HTML do avatar. `cls` define tamanho e fonte; `attrs` permite data-* extras.
+export function avatarHtml(key, fallback = {}, cls = 'w-8 h-8 text-sm', attrs = '') {
+  const { photo, color, letter } = avatarParts(key, fallback);
+  if (photo) {
+    return `<div ${attrs} class="${cls} rounded-full overflow-hidden shrink-0 bg-[#0f1326]"><img src="${photo}" alt="" class="w-full h-full object-cover pointer-events-none" draggable="false" /></div>`;
+  }
+  return `<div ${attrs} style="background:${escapeHtml(color)}" class="${cls} rounded-full flex items-center justify-center font-display font-bold text-white shrink-0 select-none">${escapeHtml(letter)}</div>`;
+}
+
+// Pinta um elemento de avatar já existente no HTML (barra do usuário, cartão de sessão salva)
+export function paintAvatarEl(el, user) {
+  if (!el || !user) return;
+  const { photo, color, letter } = avatarParts(user.username, user);
+  el.classList.add('overflow-hidden', 'font-display');
+  if (photo) {
+    el.style.backgroundColor = '#0f1326';
+    el.innerHTML = `<img src="${photo}" alt="" class="w-full h-full object-cover pointer-events-none" draggable="false" />`;
+  } else {
+    el.style.backgroundColor = color;
+    el.textContent = letter;
+  }
+}
+
+// Reduz e recorta a imagem em quadrado para virar foto de perfil leve (~10-20 KB)
+export function imageFileToAvatarDataUrl(file, size = 192) {
+  return new Promise((resolve, reject) => {
+    if (!file || !file.type.startsWith('image/')) return reject(new Error('Arquivo não é uma imagem'));
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error('Não foi possível ler a imagem'));
+    reader.onload = (ev) => {
+      const img = new Image();
+      img.onerror = () => reject(new Error('Imagem inválida'));
+      img.onload = () => {
+        const side = Math.min(img.width, img.height);
+        const sx = (img.width - side) / 2;
+        const sy = (img.height - side) / 2;
+        const canvas = document.createElement('canvas');
+        canvas.width = size;
+        canvas.height = size;
+        canvas.getContext('2d').drawImage(img, sx, sy, side, side, 0, 0, size, size);
+        resolve(canvas.toDataURL('image/jpeg', 0.82));
+      };
+      img.src = ev.target.result;
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
+// ---------- Temas de fundo ----------
+export const THEMES = [
+  { id: 'pervinca', name: 'Pervinca', bg: '#0b0e1a', a: '#6f7dff', b: '#b4b0ff' },
+  { id: 'aurora', name: 'Aurora', bg: '#06131a', a: '#2ee6b8', b: '#7a6cff' },
+  { id: 'por-do-sol', name: 'Pôr do sol', bg: '#160b16', a: '#ff6b8b', b: '#ffae5c' },
+  { id: 'oceano', name: 'Oceano', bg: '#05101f', a: '#3aa8ff', b: '#36e0e0' },
+  { id: 'galaxia', name: 'Galáxia', bg: '#0a0716', a: '#a66bff', b: '#ff7ad9' },
+  { id: 'grafite', name: 'Grafite', bg: '#0d0e12', a: '#8a8fa3', b: '#5c6070' }
+];
+const THEME_KEY = 'fubascord_theme';
+
+export function applyTheme(themeId) {
+  const theme = THEMES.find(t => t.id === themeId) || THEMES[0];
+  document.body.dataset.theme = theme.id;
+  try { localStorage.setItem(THEME_KEY, theme.id); } catch (e) {}
+  return theme.id;
+}
+
+export function getSavedTheme() {
+  try { return localStorage.getItem(THEME_KEY) || THEMES[0].id; } catch (e) { return THEMES[0].id; }
+}
+
 export function escapeHtml(str) {
   return String(str || '').replace(/[&<>"']/g, m => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[m]));
 }
 
 export function formatMessageText(raw) {
   let safe = escapeHtml(raw);
-  safe = safe.replace(/`([^`]+)`/g, '<code class="bg-[#1e1f22] px-1.5 py-0.5 rounded text-xs font-mono text-[#eb459e]">$1</code>');
+  safe = safe.replace(/`([^`]+)`/g, '<code class="bg-[#0f1326] px-1.5 py-0.5 rounded text-xs font-mono text-[#ff78c4]">$1</code>');
   safe = safe.replace(/\*\*([^*]+)\*\*/g, '<strong class="text-white font-semibold">$1</strong>');
   safe = safe.replace(/\*([^*]+)\*/g, '<em class="italic">$1</em>');
-  safe = safe.replace(/(https?:\/\/[^\s<]+)/g, '<a href="$1" target="_blank" rel="noopener noreferrer" class="text-[#00a8fc] hover:underline">$1</a>');
+  safe = safe.replace(/(https?:\/\/[^\s<]+)/g, '<a href="$1" target="_blank" rel="noopener noreferrer" class="text-[#5cc6ff] hover:underline">$1</a>');
   return safe;
 }
 

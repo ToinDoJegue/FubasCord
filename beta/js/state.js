@@ -29,7 +29,7 @@ export const state = {
   activeChannelId: 'ch-geral',
   replyToMessage: null,
   pendingImageData: null,
-  membersDrawerOpen: true,
+  membersDrawerOpen: false,
 
   // Voz & Transmissão
   connectedVoiceChannelId: null,
@@ -69,7 +69,7 @@ export const state = {
 
   // Cadastro & Presença
   selectedRegEmoji: '😎',
-  selectedRegColor: '#5865f2',
+  selectedRegColor: '#6f7dff',
   presenceHeartbeatTimer: null,
 
   // Segurança / Admin

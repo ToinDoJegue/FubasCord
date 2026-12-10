@@ -10,7 +10,7 @@ export function updateNetworkBadges() {
   const isPoor = (activePing !== null && activePing > 180) || state.netStats.packetLoss > 4;
   const isMedium = (activePing !== null && activePing > 95) || state.netStats.packetLoss > 1.5;
 
-  const color = isPoor ? '#f23f43' : (isMedium ? '#f0b232' : '#23a55a');
+  const color = isPoor ? '#ff5a6a' : (isMedium ? '#ffb84a' : '#2ec98a');
   const label = isPoor ? 'Rede Instável' : (isMedium ? 'Rede Média' : 'Rede OK');
   const pingText = activePing !== null ? `${Math.round(activePing)}ms` : 'P2P';
 
@@ -69,10 +69,10 @@ export async function checkHostsHealth(manualTrigger = false) {
     const onPc = state.netConfig.pcBackupUrl && window.location.href.startsWith(state.netConfig.pcBackupUrl);
 
     if (onGithub && state.netStats.githubOnline === false && state.netStats.pcOnline === true) {
-      showToast('⚠️ GitHub instável! Alternando automaticamente para o Backup no PC...');
+      showToast('GitHub instável! Alternando automaticamente para o Backup no PC...');
       setTimeout(() => { window.location.href = state.netConfig.pcBackupUrl; }, 1500);
     } else if (onPc && state.netStats.pcOnline === false && state.netStats.githubOnline === true) {
-      showToast('✅ GitHub voltou! Alternando para hospedagem principal...');
+      showToast('GitHub voltou! Alternando para hospedagem principal...');
       setTimeout(() => { window.location.href = state.netConfig.githubUrl; }, 1500);
     }
   }
