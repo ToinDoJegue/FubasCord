@@ -1,0 +1,54 @@
+{
+  "name": "fubascord-desktop",
+  "productName": "FubasCord",
+  "version": "1.0.0",
+  "description": "FubasCord para Windows: chat, voz e tela ao vivo entre amigos",
+  "author": "ToinDoJegue",
+  "license": "UNLICENSED",
+  "private": true,
+  "main": "main.js",
+  "scripts": {
+    "icon": "node scripts/make-icon.js",
+    "start": "electron .",
+    "dist": "npm run icon && electron-builder --win nsis --x64"
+  },
+  "build": {
+    "appId": "com.toindojegue.fubascord",
+    "productName": "FubasCord",
+    "copyright": "FubasCord",
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "files": [
+      "main.js",
+      "picker.html",
+      "picker.js",
+      "picker-preload.js",
+      "offline.html",
+      "build/icon.png"
+    ],
+    "win": {
+      "target": "nsis",
+      "icon": "build/icon.png"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "FubasCord",
+      "installerLanguages": [
+        "pt_BR"
+      ],
+      "language": "1046",
+      "artifactName": "FubasCord-Setup-${version}.${ext}"
+    }
+  },
+  "devDependencies": {
+    "electron": "^45.7.0",
+    "electron-builder": "^26.18.0",
+    "sharp": "^0.35.6"
+  }
+}

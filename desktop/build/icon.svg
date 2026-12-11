@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#6f7dff"/>
+      <stop offset="1" stop-color="#b4b0ff"/>
+    </linearGradient>
+  </defs>
+  <rect x="16" y="16" width="480" height="480" rx="132" fill="url(#bg)"/>
+  <g transform="translate(106 128) scale(1.5)">
+    <path d="M16 48C16 29 29 16 48 16H106L84 38H50C44 38 40 42 40 48V62H74C73 70 70 78 66 84H40V132C40 138 35 144 28 146C21 148 16 143 16 136V48Z" fill="#FFFFFF"/>
+    <path d="M92 16H106L84 38H70L92 16Z" fill="#dfe6ff"/>
+    <path d="M184 56C180 28 160 14 134 14C106 14 90 32 84 62C80 82 72 102 56 118C44 130 32 138 18 142C22 154 38 156 54 146C78 130 98 108 108 74C113 54 122 38 136 38C148 38 156 45 158 56H184Z" fill="#FFFFFF"/>
+    <path d="M136 28C154 28 166 40 168 56H158C156 45 148 38 136 38V28Z" fill="#dfe6ff" opacity="0.85"/>
+    <path d="M18 142C30 138 42 130 52 121L60 138C46 150 26 156 18 142Z" fill="#dfe6ff"/>
+    <path d="M184 84H160C158 98 148 108 134 108C122 108 114 100 111 88L103 108C116 126 138 142 160 153C172 158 184 150 184 136V84Z" fill="#FFFFFF"/>
+    <path d="M111 88C114 100 122 108 134 108C142 122 154 138 164 152C142 143 118 127 103 108L111 88Z" fill="#ece9ff"/>
+  </g>
+</svg>

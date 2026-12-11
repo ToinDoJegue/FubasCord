@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'self'" />
+  <title>Compartilhar tela</title>
+  <style>
+    :root { --bg: #131829; --line: #262d4d; --line-2: #3a4370; --text: #e6e8f5; --muted: #8f96b8; --accent: #6f7dff; }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; height: 100%; }
+    body {
+      font-family: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; color: var(--text);
+      background: radial-gradient(80% 60% at 10% 0%, rgba(111, 125, 255, .18), transparent 60%), var(--bg);
+      display: flex; flex-direction: column; padding: 22px 24px 20px; user-select: none;
+    }
+    h1 { margin: 0; font-size: 20px; font-weight: 700; letter-spacing: -.01em; }
+    p.sub { margin: 4px 0 16px; color: var(--muted); font-size: 13px; }
+    .tabs { display: inline-flex; gap: 2px; padding: 3px; border-radius: 999px; background: rgba(0, 0, 0, .25); border: 1px solid rgba(255, 255, 255, .06); align-self: flex-start; }
+    .tabs button { border: 0; background: transparent; color: #b6bbd6; font: inherit; font-size: 13px; font-weight: 600; padding: 7px 16px; border-radius: 999px; cursor: pointer; }
+    .tabs button[aria-selected="true"] { background: var(--accent); color: #fff; }
+    .grid { flex: 1; overflow-y: auto; margin: 16px -4px 0; padding: 4px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; align-content: start; }
+    .src { border: 1px solid var(--line); background: rgba(255, 255, 255, .03); border-radius: 16px; padding: 8px; cursor: pointer; text-align: left; color: inherit; font: inherit; }
+    .src:hover { border-color: var(--line-2); }
+    .src[aria-pressed="true"] { border-color: var(--accent); background: rgba(111, 125, 255, .14); box-shadow: 0 0 0 1px var(--accent); }
+    .src:focus-visible, .tabs button:focus-visible, .actions button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+    .thumb { aspect-ratio: 16 / 9; border-radius: 10px; background: #0b0e1a center / contain no-repeat; }
+    .name { display: flex; align-items: center; gap: 6px; margin-top: 8px; font-size: 12.5px; font-weight: 600; }
+    .name img { width: 16px; height: 16px; flex-shrink: 0; }
+    .name span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .empty { grid-column: 1 / -1; color: var(--muted); font-size: 13px; text-align: center; padding: 40px 0; }
+    footer { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-top: 16px; margin-top: 12px; border-top: 1px solid rgba(255, 255, 255, .06); }
+    label.audio { display: flex; align-items: center; gap: 8px; font-size: 13px; color: #b6bbd6; cursor: pointer; }
+    label.audio input { width: 16px; height: 16px; accent-color: var(--accent); }
+    .actions { display: flex; gap: 8px; }
+    .actions button { border: 0; font: inherit; font-size: 13px; font-weight: 600; height: 40px; padding: 0 18px; border-radius: 12px; cursor: pointer; }
+    .cancel { background: rgba(255, 255, 255, .07); color: var(--text); }
+    .cancel:hover { background: rgba(255, 255, 255, .12); }
+    .share { background: var(--accent); color: #fff; }
+    .share:hover { background: #5b69f0; }
+    .share:disabled { opacity: .4; cursor: default; }
+  </style>
+</head>
+<body>
+  <h1>Compartilhar tela</h1>
+  <p class="sub">Escolha o que a roda vai ver.</p>
+  <div class="tabs" role="tablist">
+    <button type="button" role="tab" id="tab-screen" aria-selected="true">Telas inteiras</button>
+    <button type="button" role="tab" id="tab-window" aria-selected="false">Janelas</button>
+  </div>
+  <div class="grid" id="grid" role="listbox" aria-label="Telas e janelas"></div>
+  <footer>
+    <label class="audio" id="audio-wrap" hidden>
+      <input type="checkbox" id="audio" />
+      <span>Incluir som do computador</span>
+    </label>
+    <span></span>
+    <div class="actions">
+      <button type="button" class="cancel" id="cancel">Cancelar</button>
+      <button type="button" class="share" id="share" disabled>Compartilhar</button>
+    </div>
+  </footer>
+  <script src="picker.js"></script>
+</body>
+</html>
