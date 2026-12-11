@@ -212,8 +212,8 @@ export const openRolesModal = () => {
       </div>
 
       <div class="flex justify-end gap-2">
-        <button type="button" onclick="closeModal()" class="btn btn-soft">Fechar</button>
-        <button type="submit" class="btn btn-primary">Criar cargo</button>
+        <button type="button" onclick="closeModal()" class="btn btn-soft h-10 px-4 text-sm">Fechar</button>
+        <button type="submit" class="btn btn-primary h-10 px-4 text-sm">Criar cargo</button>
       </div>
     </form>
   `);

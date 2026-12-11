@@ -3,7 +3,7 @@
 // =========================================================================
 import { AVATAR_COLORS } from './config.js';
 import { state } from './state.js';
-import { normUser, isCurrentUserAdmin, escapeHtml, showToast, ic, avatarHtml, paintAvatarEl, imageFileToAvatarDataUrl, THEMES, applyTheme } from './utils.js';
+import { normUser, isCurrentUserAdmin, escapeHtml, showToast, ic, avatarHtml, paintAvatarEl, imageFileToAvatarDataUrl, THEMES, applyTheme, canManageServer } from './utils.js';
 import { docPath, setDoc, updateDoc } from './firebase.js';
 import { loadUserAudioPrefs } from './audio.js';
 import { isAutoLoginEnabled } from './auth.js';
@@ -70,6 +70,15 @@ export const openNetworkModal = () => {
             </div>
             <button type="button" onclick="toggleRegistrationsLock()" class="px-3 py-1.5 rounded text-xs font-bold cursor-pointer transition ${regsOpen ? 'bg-[#ff5a6a] hover:bg-[#ec4757] text-white' : 'bg-[#2ec98a] hover:bg-[#24ab74] text-white'}">
               ${regsOpen ? 'Fechar Cadastros' : 'Reabrir Cadastros'}
+            </button>
+          </div>
+          <div class="flex items-center justify-between gap-3 pt-2 border-t border-[#181d33]">
+            <div>
+              <p class="text-xs font-bold uppercase text-[#a9b2ff]">Salas privadas dos membros</p>
+              <p class="text-[11px] text-[#8f96b8] mt-0.5">${state.securityConfig.roomCreationOpen !== false ? 'Liberado: cada pessoa pode criar uma sala privada' : 'Bloqueado: só admins criam salas'}</p>
+            </div>
+            <button type="button" onclick="toggleRoomCreationLock()" class="px-3 py-1.5 rounded text-xs font-bold cursor-pointer transition ${state.securityConfig.roomCreationOpen !== false ? 'bg-[#ff5a6a] hover:bg-[#ec4757] text-white' : 'bg-[#2ec98a] hover:bg-[#24ab74] text-white'}">
+              ${state.securityConfig.roomCreationOpen !== false ? 'Bloquear criação' : 'Liberar criação'}
             </button>
           </div>
           <form onsubmit="handleSaveInviteCode(event)" class="flex items-center gap-2 pt-2 border-t border-[#181d33]">
@@ -493,59 +502,6 @@ export const handleSaveProfile = async (e) => {
   showToast('Perfil atualizado!');
 };
 
-export const openCreateServerModal = () => {
-  openModal(`
-    <form onsubmit="handleCreateServer(event)" class="p-5 space-y-4">
-      <div class="flex items-center justify-between">
-        <h3 class="text-lg font-bold text-white">Criar Novo Servidor</h3>
-        <button type="button" onclick="closeModal()" class="text-[#8f96b8] hover:text-white cursor-pointer" aria-label="Fechar">${ic('x', 'w-5 h-5')}</button>
-      </div>
-      <div class="flex gap-2">
-        <div class="w-20">
-          <label class="block text-[11px] font-bold uppercase text-[#b6bbd6] mb-1">Ícone</label>
-          <input id="new-srv-icon" type="text" maxlength="2" value="" placeholder="Ex: F" class="field text-center text-xl font-display font-bold" />
-        </div>
-        <div class="flex-1">
-          <label class="block text-[11px] font-bold uppercase text-[#b6bbd6] mb-1">Nome do Servidor</label>
-          <input id="new-srv-name" type="text" required maxlength="30" placeholder="Ex: Squad Ranked" class="w-full bg-[#0f1326] text-white rounded px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-[#6f7dff]" />
-        </div>
-      </div>
-      <div class="flex justify-end gap-2">
-        <button type="button" onclick="closeModal()" class="px-3 py-2 text-xs text-[#b6bbd6] hover:text-white cursor-pointer">Cancelar</button>
-        <button type="submit" class="px-4 py-2 rounded bg-[#6f7dff] hover:bg-[#5b69f0] text-white text-xs font-semibold cursor-pointer">Criar Servidor</button>
-      </div>
-    </form>
-  `);
-};
-
-export const handleCreateServer = async (e) => {
-  e.preventDefault();
-  const name = document.getElementById('new-srv-name').value.trim();
-  const icon = document.getElementById('new-srv-icon').value.trim();
-  if (!name) return;
-  const id = 'srv-' + Date.now();
-  const srv = {
-    id,
-    name,
-    icon,
-    channels: [
-      { id: 'ch-' + Date.now(), name: 'geral', type: 'text', topic: `Canal principal de ${name}` },
-      { id: 'vc-' + (Date.now() + 1), name: 'Sala de Voz', type: 'voice' }
-    ]
-  };
-  if (state.isCloudReady) {
-    await setDoc(docPath('servers', id), srv);
-  } else {
-    state.serversMap[id] = srv;
-  }
-  state.activeServerId = id;
-  state.activeChannelId = srv.channels[0].id;
-  window.closeModal();
-  renderServers();
-  renderChannels();
-  renderMessages();
-};
-
 export const openCreateChannelModal = (type) => {
   openModal(`
     <form onsubmit="handleCreateChannel(event, '${type}')" class="p-5 space-y-4">
@@ -569,6 +525,7 @@ export const handleCreateChannel = async (e, type) => {
   e.preventDefault();
   const srv = state.serversMap[state.activeServerId];
   if (!srv) return;
+  if (!canManageServer(srv)) { showToast('Só quem administra a sala pode criar conversas e rodas.'); return; }
   let name = document.getElementById('new-ch-name').value.trim();
   if (!name) return;
   if (type === 'text') name = name.toLowerCase().replace(/\s+/g, '-');
@@ -576,7 +533,7 @@ export const handleCreateChannel = async (e, type) => {
     id: (type === 'voice' ? 'vc-' : 'ch-') + Date.now(),
     name,
     type,
-    topic: type === 'text' ? `Conversas em #${name}` : ''
+    topic: ''
   };
   const updatedChannels = [...(srv.channels || []), newCh];
   if (state.isCloudReady) {
@@ -586,168 +543,6 @@ export const handleCreateChannel = async (e, type) => {
     renderChannels();
   }
   window.closeModal();
-};
-
-// ---------- Personalização da sala e dos canais (apenas admin) ----------
-const normalizeTextChannelName = (name) => name.trim().toLowerCase().replace(/\s+/g, '-').slice(0, 25);
-
-async function saveServerPatch(srv, patch) {
-  if (state.isCloudReady) {
-    await updateDoc(docPath('servers', srv.id), patch);
-  } else {
-    Object.assign(srv, patch);
-  }
-  renderServers();
-  renderChannels();
-  renderVoiceStage();
-}
-
-export const openServerSettingsModal = () => {
-  const srv = state.serversMap[state.activeServerId];
-  if (!srv) return;
-  if (!isCurrentUserAdmin()) {
-    window.openInviteModal();
-    return;
-  }
-  const channels = srv.channels || [];
-  const iconValue = /\p{Extended_Pictographic}/u.test(srv.icon || '') ? '' : (srv.icon || '');
-  const row = (ch) => `
-    <div class="flex items-start gap-2 bg-[#0f1326] border border-[#1f2542] rounded-xl p-2">
-      <span class="w-8 h-10 flex items-center justify-center text-[#6c7397] shrink-0">${ic(ch.type === 'voice' ? 'radio' : 'message', 'w-4 h-4')}</span>
-      <div class="flex-1 min-w-0 space-y-1.5">
-        <input data-ch-name="${escapeHtml(ch.id)}" data-ch-type="${ch.type}" type="text" required maxlength="25" value="${escapeHtml(ch.name)}" aria-label="Nome do canal" class="field !h-10" />
-        ${ch.type === 'text' ? `<input data-ch-topic="${escapeHtml(ch.id)}" type="text" maxlength="80" value="${escapeHtml(ch.topic || '')}" placeholder="Descrição do canal (opcional)" aria-label="Descrição do canal" class="field !h-9 !text-xs" />` : ''}
-      </div>
-    </div>`;
-
-  openModal(`
-    <form onsubmit="handleSaveServerSettings(event)" class="p-5 space-y-4">
-      <div class="flex items-center justify-between">
-        <div>
-          <h3 class="text-lg font-bold text-white">Personalizar sala</h3>
-          <p class="text-xs text-[#8f96b8]">Nome da sala e dos canais. Todos os membros veem as mudanças.</p>
-        </div>
-        <button type="button" onclick="closeModal()" class="text-[#8f96b8] hover:text-white cursor-pointer" aria-label="Fechar">${ic('x', 'w-5 h-5')}</button>
-      </div>
-
-      <div class="flex gap-2">
-        <div class="w-20">
-          <label class="label" for="srv-edit-icon">Ícone</label>
-          <input id="srv-edit-icon" type="text" maxlength="2" value="${escapeHtml(iconValue)}" placeholder="${escapeHtml((Array.from(srv.name || '?')[0] || '?').toUpperCase())}" class="field text-center text-lg font-display font-bold" />
-        </div>
-        <div class="flex-1">
-          <label class="label" for="srv-edit-name">Nome da sala</label>
-          <input id="srv-edit-name" type="text" required maxlength="30" value="${escapeHtml(srv.name)}" class="field" />
-        </div>
-      </div>
-
-      <div class="space-y-2">
-        <p class="text-xs font-semibold text-[#6c7397]">Conversas</p>
-        ${channels.filter(c => c.type === 'text').map(row).join('') || '<p class="text-xs text-[#6c7397]">Nenhuma conversa.</p>'}
-      </div>
-      <div class="space-y-2">
-        <p class="text-xs font-semibold text-[#6c7397]">Rodas de voz</p>
-        ${channels.filter(c => c.type === 'voice').map(row).join('') || '<p class="text-xs text-[#6c7397]">Nenhuma roda de voz.</p>'}
-      </div>
-
-      <div class="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-[#1f2542]">
-        <button type="button" onclick="openInviteModal()" class="btn btn-soft h-9 px-3 text-xs">${ic('users', 'w-4 h-4')}<span>Convidar amigos</span></button>
-        <div class="flex gap-2">
-          <button type="button" onclick="closeModal()" class="btn h-9 px-3 text-xs text-[#b6bbd6] hover:text-white">Cancelar</button>
-          <button type="submit" class="btn btn-primary h-9 px-4 text-xs">Salvar alterações</button>
-        </div>
-      </div>
-    </form>
-  `, 'max-w-lg');
-};
-
-export const handleSaveServerSettings = async (e) => {
-  e.preventDefault();
-  const srv = state.serversMap[state.activeServerId];
-  if (!srv || !isCurrentUserAdmin()) return;
-  const name = document.getElementById('srv-edit-name').value.trim();
-  const icon = document.getElementById('srv-edit-icon').value.trim();
-  if (!name) return;
-
-  const channels = (srv.channels || []).map(ch => {
-    const nameEl = document.querySelector(`[data-ch-name="${CSS.escape(ch.id)}"]`);
-    const topicEl = document.querySelector(`[data-ch-topic="${CSS.escape(ch.id)}"]`);
-    let chName = nameEl ? nameEl.value.trim() : ch.name;
-    if (ch.type === 'text') chName = normalizeTextChannelName(chName);
-    return {
-      ...ch,
-      name: chName || ch.name,
-      ...(ch.type === 'text' && topicEl ? { topic: topicEl.value.trim() } : {})
-    };
-  });
-
-  try {
-    await saveServerPatch(srv, { name, icon, channels });
-    window.closeModal();
-    showToast('Sala atualizada.');
-  } catch (err) {
-    console.error('Erro ao salvar sala:', err);
-    showToast('Não foi possível salvar. Confira se você ainda é admin e tente de novo.');
-  }
-};
-
-export const openEditChannelModal = (chId, e) => {
-  if (e) e.stopPropagation();
-  const srv = state.serversMap[state.activeServerId];
-  const ch = srv?.channels?.find(c => c.id === chId);
-  if (!ch) return;
-  if (!isCurrentUserAdmin()) {
-    showToast('Só o admin pode renomear canais.');
-    return;
-  }
-  const isVoice = ch.type === 'voice';
-  openModal(`
-    <form onsubmit="handleSaveChannelEdit(event, '${escapeHtml(ch.id)}')" class="p-5 space-y-4">
-      <div class="flex items-center justify-between">
-        <h3 class="text-lg font-bold text-white">Editar ${isVoice ? 'roda de voz' : 'conversa'}</h3>
-        <button type="button" onclick="closeModal()" class="text-[#8f96b8] hover:text-white cursor-pointer" aria-label="Fechar">${ic('x', 'w-5 h-5')}</button>
-      </div>
-      <div>
-        <label class="label" for="edit-ch-name">Nome</label>
-        <input id="edit-ch-name" type="text" required maxlength="25" value="${escapeHtml(ch.name)}" class="field" />
-        ${!isVoice ? '<p class="text-[11px] text-[#6c7397] mt-1.5">Espaços viram hífen e letras ficam minúsculas, ex: <span class="font-mono">bate-papo</span>.</p>' : ''}
-      </div>
-      ${!isVoice ? `
-        <div>
-          <label class="label" for="edit-ch-topic">Descrição</label>
-          <input id="edit-ch-topic" type="text" maxlength="80" value="${escapeHtml(ch.topic || '')}" placeholder="Sobre o que é este canal?" class="field" />
-        </div>
-      ` : ''}
-      <div class="flex justify-end gap-2">
-        <button type="button" onclick="closeModal()" class="btn h-9 px-3 text-xs text-[#b6bbd6] hover:text-white">Cancelar</button>
-        <button type="submit" class="btn btn-primary h-9 px-4 text-xs">Salvar</button>
-      </div>
-    </form>
-  `);
-  setTimeout(() => document.getElementById('edit-ch-name')?.select(), 50);
-};
-
-export const handleSaveChannelEdit = async (e, chId) => {
-  e.preventDefault();
-  const srv = state.serversMap[state.activeServerId];
-  if (!srv || !isCurrentUserAdmin()) return;
-  const target = srv.channels?.find(c => c.id === chId);
-  if (!target) return;
-  let name = document.getElementById('edit-ch-name').value.trim();
-  if (target.type === 'text') name = normalizeTextChannelName(name);
-  if (!name) return;
-  const topicEl = document.getElementById('edit-ch-topic');
-  const channels = srv.channels.map(c => c.id === chId
-    ? { ...c, name, ...(c.type === 'text' && topicEl ? { topic: topicEl.value.trim() } : {}) }
-    : c);
-  try {
-    await saveServerPatch(srv, { channels });
-    window.closeModal();
-    showToast('Alterações salvas.');
-  } catch (err) {
-    console.error('Erro ao editar canal:', err);
-    showToast('Não foi possível salvar. Confira se você ainda é admin e tente de novo.');
-  }
 };
 
 export const openImageLightbox = (src) => {

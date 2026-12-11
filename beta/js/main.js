@@ -36,17 +36,22 @@ import {
 } from './ui.js';
 import {
   closeModal, closeModalOnBackdrop, openNetworkModal, openInviteModal, copyInviteLink, copyInviteCode,
-  openProfileModal, handleSaveProfile, openCreateServerModal, handleCreateServer,
+  openProfileModal, handleSaveProfile,
   openCreateChannelModal, handleCreateChannel, openImageLightbox,
-  refreshProfileAvatarPreview, selectProfileColor, handleProfilePhotoSelected, removeProfilePhoto, selectTheme,
-  openServerSettingsModal, handleSaveServerSettings, openEditChannelModal, handleSaveChannelEdit
+  refreshProfileAvatarPreview, selectProfileColor, handleProfilePhotoSelected, removeProfilePhoto, selectTheme
 } from './modals.js';
+import {
+  openCreateServerModal, handleCreateServer, toggleRoomCreationLock,
+  openServerSettingsModal, handleSaveServerSettings, refreshRoomPhotoPreview, handleRoomPhotoSelected, removeRoomPhoto,
+  confirmDeleteRoom, deleteRoom, openEditChannelModal, handleSaveChannelEdit, toggleVoiceAccessRoles
+} from './rooms.js';
 import { openMemberMenu, closeMemberMenu, toggleMemberAdmin, assignMemberRole, openRolesModal, pickRoleColor, handleCreateRole, deleteRole, refreshVoiceSeats } from './members.js';
 
 // Aplica o tema salvo neste aparelho antes de qualquer coisa aparecer
 applyTheme(getSavedTheme());
 
 Object.assign(window, {
+  toggleRoomCreationLock, refreshRoomPhotoPreview, handleRoomPhotoSelected, removeRoomPhoto, confirmDeleteRoom, deleteRoom, toggleVoiceAccessRoles,
   openMemberMenu, closeMemberMenu, toggleMemberAdmin, assignMemberRole, openRolesModal, pickRoleColor, handleCreateRole, deleteRole, refreshVoiceSeats,
   checkHostsHealth,
   showToast,

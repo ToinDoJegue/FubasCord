@@ -3,7 +3,7 @@
 // =========================================================================
 import { RTC_CONFIG } from './config.js';
 import { state } from './state.js';
-import { normUser, logNetEvent, playTone, showToast } from './utils.js';
+import { normUser, logNetEvent, playTone, showToast, canAccessVoice } from './utils.js';
 import { colPath, docPath, setDoc, updateDoc, deleteDoc, addDoc, rebuildActiveVoiceStates } from './firebase.js';
 import {
   buildProcessedMicStream, teardownMicPipeline,
@@ -344,6 +344,7 @@ export const joinVoiceChannel = async (channelId) => {
   const srv = state.serversMap[state.activeServerId];
   const ch = srv?.channels?.find(c => c.id === channelId);
   if (!ch) return;
+  if (!canAccessVoice(srv, ch)) { showToast('Esta roda de voz é só para alguns cargos.'); return; }
 
   const me = normUser(state.currentUser.username);
   const wasConnected = state.connectedVoiceChannelId === channelId;

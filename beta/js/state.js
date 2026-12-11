@@ -75,6 +75,7 @@ export const state = {
   // Segurança / Admin
   securityConfig: {
     registrationsOpen: true,
+    roomCreationOpen: true,
     inviteCode: DEFAULT_INVITE_CODE,
     updatedBy: ''
   },

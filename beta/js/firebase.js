@@ -149,6 +149,7 @@ export async function ensureSecuritySettings() {
     const d = snap.data();
     state.securityConfig = {
       registrationsOpen: d.registrationsOpen !== false,
+      roomCreationOpen: d.roomCreationOpen !== false,
       inviteCode: (d.inviteCode || DEFAULT_INVITE_CODE).toUpperCase(),
       updatedBy: d.updatedBy || ''
     };
@@ -162,6 +163,7 @@ export function startRealtimeListeners() {
       const d = snap.data();
       state.securityConfig = {
         registrationsOpen: d.registrationsOpen !== false,
+        roomCreationOpen: d.roomCreationOpen !== false,
         inviteCode: (d.inviteCode || DEFAULT_INVITE_CODE).toUpperCase(),
         updatedBy: d.updatedBy || ''
       };

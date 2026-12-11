@@ -194,3 +194,53 @@ export function applyRegistrationLockUI() {
     fieldsWrap.classList.remove('hidden');
   }
 }
+
+// =========================================================================
+// SALAS: visibilidade, quem administra e quem entra em cada roda de voz
+// visibility 'private' = só o dono (ownerId) e os convidados (members) veem
+// allowedRoles na roda de voz = só esses cargos veem e entram (vazio = todos)
+// =========================================================================
+export const ROOM_PHOTO_RE = /^data:image\/(jpeg|png|webp|gif);base64,[a-z0-9+/=]+$/i;
+const meKey = () => normUser(state.currentUser?.username);
+
+export function isPrivateServer(srv) {
+  return srv?.visibility === 'private';
+}
+
+export function isServerOwner(srv) {
+  return Boolean(srv && meKey() && normUser(srv.ownerId) === meKey());
+}
+
+export function canSeeServer(srv) {
+  if (!srv) return false;
+  if (!isPrivateServer(srv)) return true;
+  const me = meKey();
+  if (!me) return false;
+  return isServerOwner(srv) || (Array.isArray(srv.members) && srv.members.map(normUser).includes(me));
+}
+
+export function canManageServer(srv) {
+  if (!srv || !state.currentUser) return false;
+  if (isPrivateServer(srv)) return isServerOwner(srv) || (isCurrentUserAdmin() && canSeeServer(srv));
+  return isCurrentUserAdmin();
+}
+
+export function visibleServers() {
+  return Object.values(state.serversMap).filter(canSeeServer);
+}
+
+export function voiceAllowedRoles(ch) {
+  return Array.isArray(ch?.allowedRoles) ? ch.allowedRoles.filter(Boolean) : [];
+}
+
+export function canAccessVoice(srv, ch) {
+  const allowed = voiceAllowedRoles(ch);
+  if (!allowed.length) return true;
+  if (canManageServer(srv)) return true;
+  const myRole = srv?.memberRoles?.[meKey()];
+  return Boolean(myRole && allowed.includes(myRole));
+}
+
+export function roomPhotoSrc(srv) {
+  return typeof srv?.photo === 'string' && ROOM_PHOTO_RE.test(srv.photo) ? srv.photo : '';
+}

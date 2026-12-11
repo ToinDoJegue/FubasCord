@@ -3,7 +3,8 @@
 // =========================================================================
 import { QUICK_EMOJIS } from './config.js';
 import { state } from './state.js';
-import { normUser, isCurrentUserAdmin, escapeHtml, formatMessageText, showToast, ic, avatarHtml, paintAvatarEl, applyTheme } from './utils.js';
+import { normUser, isCurrentUserAdmin, escapeHtml, formatMessageText, showToast, ic, avatarHtml, paintAvatarEl, applyTheme,
+  isPrivateServer, canSeeServer, canManageServer, visibleServers, canAccessVoice, voiceAllowedRoles, roomPhotoSrc } from './utils.js';
 import { colPath, docPath, updateDoc, deleteDoc, addDoc } from './firebase.js';
 import { getPeerVolume } from './audio.js';
 import { attachStreamToStage } from './webrtc.js';
@@ -52,13 +53,13 @@ function serverGlyph(srv) {
   return escapeHtml((Array.from(String(srv.name || '?').trim())[0] || '?').toUpperCase());
 }
 
-const editChannelBtn = (chId, pos = 'right-2 top-1/2 -translate-y-1/2') => `
-  <button type="button" onclick="openEditChannelModal('${chId}', event)" title="Editar" aria-label="Editar" class="absolute ${pos} w-7 h-7 rounded-full flex items-center justify-center text-[#8f96b8] hover:text-white bg-[var(--bg)]/70 hover:bg-white/[0.12] opacity-0 group-hover/ch:opacity-100 focus:opacity-100 transition cursor-pointer">${ic('pencil', 'w-3.5 h-3.5')}</button>`;
+const editChannelBtn = (chId, pos = 'right-2 top-1/2 -translate-y-1/2', label = 'Editar') => `
+  <button type="button" onclick="openEditChannelModal('${chId}', event)" title="${label}" aria-label="${label}" class="absolute ${pos} w-7 h-7 rounded-full flex items-center justify-center text-[#8f96b8] hover:text-white bg-[var(--bg)]/70 hover:bg-white/[0.12] opacity-0 group-hover/ch:opacity-100 focus:opacity-100 transition cursor-pointer">${ic('pencil', 'w-3.5 h-3.5')}</button>`;
 
-const sectionHeader = (title, type, createLabel) => `
-  <div class="flex items-center justify-between px-1 mb-2">
+const sectionHeader = (title, type, createLabel, canCreate) => `
+  <div class="flex items-center justify-between px-1 mb-2 min-h-[28px]">
     <span class="side-label">${title}</span>
-    <button type="button" onclick="openCreateChannelModal('${type}')" title="${createLabel}" aria-label="${createLabel}" class="h-7 pl-2 pr-2.5 rounded-full inline-flex items-center gap-1 text-[11px] font-semibold text-[#8f96b8] hover:text-white hover:bg-white/[0.06] cursor-pointer transition">${ic('plus', 'w-3.5 h-3.5')}Criar</button>
+    ${canCreate ? `<button type="button" onclick="openCreateChannelModal('${type}')" title="${createLabel}" aria-label="${createLabel}" class="h-7 pl-2 pr-2.5 rounded-full inline-flex items-center gap-1 text-[11px] font-semibold text-[#8f96b8] hover:text-white hover:bg-white/[0.06] cursor-pointer transition">${ic('plus', 'w-3.5 h-3.5')}Criar</button>` : ''}
   </div>`;
 
 const facepile = (people, size = 'w-7 h-7 text-[11px]', max = 4) => {
@@ -68,16 +69,29 @@ const facepile = (people, size = 'w-7 h-7 text-[11px]', max = 4) => {
   return `<span class="facepile">${shown}${extra}</span>`;
 };
 
+// Garante que a sala aberta é uma que esta pessoa pode ver
+function ensureVisibleActiveServer() {
+  if (canSeeServer(state.serversMap[state.activeServerId])) return;
+  const next = visibleServers()[0];
+  if (!next) return;
+  state.activeServerId = next.id;
+  state.activeChannelId = next.channels?.find(c => c.type === 'text')?.id || null;
+  state.voiceViewMode = state.connectedVoiceChannelId ? state.voiceViewMode : 'text';
+}
+
 export function renderServers() {
+  ensureVisibleActiveServer();
   const container = document.getElementById('server-list');
-  const list = Object.values(state.serversMap);
+  const list = visibleServers().sort((a, b) => Number(isPrivateServer(a)) - Number(isPrivateServer(b)));
   container.innerHTML = list.map(srv => {
     const active = srv.id === state.activeServerId;
-    const hasLive = Object.values(state.voiceStatesMap).some(v => v.serverId === srv.id && v.isStreaming);
+    const hasLive = Object.values(state.voiceStatesMap).some(v => v.serverId === srv.id && v.isStreaming && canAccessVoice(srv, srv.channels?.find(c => c.id === v.channelId)));
+    const photo = roomPhotoSrc(srv);
     return `
-      <button type="button" onclick="selectServer('${srv.id}')" title="${escapeHtml(srv.name)}" aria-pressed="${active}" class="room-chip ${active ? 'is-active' : ''}">
-        <span class="mini">${serverGlyph(srv)}</span>
+      <button type="button" onclick="selectServer('${escapeHtml(srv.id)}')" title="${escapeHtml(srv.name)}${isPrivateServer(srv) ? ' (privada)' : ''}" aria-pressed="${active}" class="room-chip ${active ? 'is-active' : ''}">
+        <span class="mini overflow-hidden">${photo ? `<img src="${photo}" alt="" class="w-full h-full object-cover" />` : serverGlyph(srv)}</span>
         <span class="truncate max-w-[130px]">${escapeHtml(srv.name)}</span>
+        ${isPrivateServer(srv) ? `<span title="Sala privada" class="text-[#8f96b8] shrink-0">${ic('lock', 'w-3 h-3')}</span>` : ''}
         ${hasLive ? '<span title="Transmissão ao vivo" class="w-2 h-2 rounded-full bg-[#ff5a6a] live-dot shrink-0"></span>' : ''}
       </button>
     `;
@@ -85,14 +99,23 @@ export function renderServers() {
 }
 
 export function renderChannels() {
+  ensureVisibleActiveServer();
   const srv = state.serversMap[state.activeServerId];
-  if (!srv) return;
+  if (!srv || !canSeeServer(srv)) return;
+  const priv = isPrivateServer(srv);
+  const canManage = canManageServer(srv);
   document.getElementById('current-server-name').textContent = srv.name;
+  const kind = document.getElementById('current-server-kind');
+  if (kind) kind.innerHTML = priv ? `${ic('lock', 'w-3 h-3')}Sala privada` : 'Sala';
   const mono = document.getElementById('current-server-mono');
-  if (mono) mono.innerHTML = serverGlyph(srv);
+  if (mono) {
+    const photo = roomPhotoSrc(srv);
+    mono.innerHTML = photo ? `<img src="${photo}" alt="" class="w-full h-full object-cover" />` : serverGlyph(srv);
+    mono.classList.toggle('has-photo', Boolean(photo));
+  }
   const channels = srv.channels || [];
   const textChannels = channels.filter(c => c.type === 'text');
-  const voiceChannels = channels.filter(c => c.type === 'voice');
+  const voiceChannels = channels.filter(c => c.type === 'voice' && canAccessVoice(srv, c));
 
   const activeText = textChannels.find(c => c.id === state.activeChannelId) || textChannels[0];
   if (activeText) {
@@ -102,28 +125,25 @@ export function renderChannels() {
     document.getElementById('message-input').placeholder = `Escreva em ${activeText.name}`;
   }
 
-  const isAdmin = isCurrentUserAdmin();
-  const me = state.currentUser ? normUser(state.currentUser.username) : '';
-
   const editBtn = document.getElementById('server-settings-btn');
-  if (editBtn) editBtn.title = isAdmin ? 'Personalizar sala e canais' : 'Convidar amigos';
+  if (editBtn) editBtn.title = canManage ? 'Configurações da sala' : (priv ? 'Sala privada' : 'Convidar amigos');
   const connectedCh = channels.find(c => c.id === state.connectedVoiceChannelId);
   if (connectedCh) document.getElementById('voice-channel-label').textContent = `${connectedCh.name} · ${srv.name}`;
 
   const listEl = document.getElementById('channel-list');
   listEl.innerHTML = `
     <section>
-      ${sectionHeader('Conversas', 'text', 'Criar conversa')}
+      ${sectionHeader('Conversas', 'text', 'Criar conversa', canManage)}
       <div class="space-y-1">
         ${textChannels.map(ch => {
           const isSelected = state.voiceViewMode === 'text' && ch.id === state.activeChannelId;
           return `
             <div class="group/ch relative">
-              <button type="button" onclick="selectTextChannel('${ch.id}')" class="convo ${isSelected ? 'is-active' : ''} ${isAdmin ? 'pr-10' : ''}">
+              <button type="button" onclick="selectTextChannel('${ch.id}')" class="convo ${isSelected ? 'is-active' : ''} ${canManage ? 'pr-10' : ''}">
                 <span class="dot"></span>
                 <span class="truncate">${escapeHtml(ch.name)}</span>
               </button>
-              ${isAdmin ? editChannelBtn(ch.id) : ''}
+              ${canManage ? editChannelBtn(ch.id) : ''}
             </div>
           `;
         }).join('') || '<p class="px-1 text-xs text-[#6c7397]">Nenhuma conversa ainda.</p>'}
@@ -131,10 +151,11 @@ export function renderChannels() {
     </section>
 
     <section>
-      ${sectionHeader('Rodas de voz', 'voice', 'Criar roda de voz')}
+      ${sectionHeader('Rodas de voz', 'voice', 'Criar roda de voz', canManage)}
       <div class="space-y-2">
         ${voiceChannels.map(vc => {
           const isConnectedHere = state.connectedVoiceChannelId === vc.id;
+          const restricted = voiceAllowedRoles(vc).length > 0;
           const occupants = Object.values(state.voiceStatesMap).filter(v => v.channelId === vc.id);
           const streamer = occupants.find(o => o.isStreaming);
           const anySpeaking = occupants.some(o => state.speakingPeers[normUser(o.username)]);
@@ -147,15 +168,18 @@ export function renderChannels() {
             <div class="group/ch relative">
               <div role="button" tabindex="0" onclick="joinVoiceChannel('${vc.id}')" onkeydown="if(event.key==='Enter')joinVoiceChannel('${vc.id}')" class="roda ${isConnectedHere ? 'is-here' : ''} ${streamer && !isConnectedHere ? 'is-live' : ''}">
                 <div class="flex items-center justify-between gap-2">
-                  <span class="font-semibold text-[14.5px] text-white truncate">${escapeHtml(vc.name)}</span>
+                  <span class="min-w-0 inline-flex items-center gap-1.5">
+                    ${restricted ? `<span title="Só para alguns cargos" class="text-[#ffb84a] shrink-0">${ic('lock', 'w-3.5 h-3.5')}</span>` : ''}
+                    <span class="font-semibold text-[14.5px] text-white truncate">${escapeHtml(vc.name)}</span>
+                  </span>
                   ${status}
                 </div>
-                <div class="mt-2.5 flex items-center justify-between gap-2 min-h-[28px] ${isAdmin ? 'pr-8' : ''}">
+                <div class="mt-2.5 flex items-center justify-between gap-2 min-h-[28px] ${canManage ? 'pr-8' : ''}">
                   ${occupants.length ? facepile(occupants) : `<span class="text-xs text-[#6c7397]">${isConnectedHere ? '' : 'Toque para entrar'}</span>`}
                   ${streamer ? `<button type="button" onclick="event.stopPropagation(); watchMemberStream('${streamer.username}')" class="h-7 px-2.5 rounded-full bg-[#ff5a6a] hover:bg-[#ec4757] text-white text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer transition">${ic('play', 'w-3 h-3')}Assistir</button>` : ''}
                 </div>
               </div>
-              ${isAdmin ? editChannelBtn(vc.id, 'right-2.5 bottom-2.5') : ''}
+              ${canManage ? editChannelBtn(vc.id, 'right-2.5 bottom-2.5', 'Configurar roda') : ''}
             </div>
           `;
         }).join('') || '<p class="px-1 text-xs text-[#6c7397]">Nenhuma roda de voz ainda.</p>'}
@@ -456,7 +480,8 @@ export function renderVoiceStage() {
 export function updateLiveJumpBanner() {
   const btn = document.getElementById('header-live-jump-btn');
   const lbl = document.getElementById('header-live-jump-label');
-  const liveUser = Object.values(state.voiceStatesMap).find(v => v.serverId === state.activeServerId && v.isStreaming);
+  const srv = state.serversMap[state.activeServerId];
+  const liveUser = canSeeServer(srv) && Object.values(state.voiceStatesMap).find(v => v.serverId === state.activeServerId && v.isStreaming && canAccessVoice(srv, srv.channels?.find(c => c.id === v.channelId)));
   if (liveUser) {
     btn.classList.remove('hidden');
     btn.classList.add('flex');
@@ -468,8 +493,9 @@ export function updateLiveJumpBanner() {
 }
 
 export const selectServer = (id) => {
-  state.activeServerId = id;
   const srv = state.serversMap[id];
+  if (!canSeeServer(srv)) return;
+  state.activeServerId = id;
   const firstText = srv?.channels?.find(c => c.type === 'text');
   if (firstText) state.activeChannelId = firstText.id;
   state.voiceViewMode = 'text';

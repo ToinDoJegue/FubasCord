@@ -255,9 +255,9 @@
       <!-- LATERAL: sala, salas, conversas e rodas -->
       <aside id="channels-drawer" class="side fixed md:static inset-y-0 left-0 z-40 md:z-auto w-[300px] md:w-[280px] flex flex-col shrink-0 transform -translate-x-[320px] md:translate-x-0 transition-transform duration-200 p-3 md:p-0 md:pb-1 gap-3">
         <div id="server-settings-btn" role="button" tabindex="0" onclick="openServerSettingsModal()" onkeydown="if(event.key==='Enter')openServerSettingsModal()" title="Personalizar sala e canais" class="room-card group">
-          <span id="current-server-mono" class="room-mono">Q</span>
+          <span id="current-server-mono" class="room-mono overflow-hidden">Q</span>
           <span class="min-w-0 flex-1">
-            <span class="block text-[11px] font-semibold text-[#8f96b8]">Sala</span>
+            <span id="current-server-kind" class="flex items-center gap-1 text-[11px] font-semibold text-[#8f96b8]">Sala</span>
             <span id="current-server-name" class="block font-display font-bold text-white text-[18px] leading-tight tracking-tight truncate">Q.G. da Galera</span>
           </span>
           <svg class="ic w-[18px] h-[18px] text-[#6c7397] group-hover:text-white transition"><use href="#i-sliders"/></svg>
