@@ -9,7 +9,25 @@ import {
 
 import { APP_ID, firebaseConfig, DEFAULT_INVITE_CODE } from './config.js';
 import { state } from './state.js';
-import { normUser, showToast, applyRegistrationLockUI } from './utils.js';
+import { normUser, showToast, applyRegistrationLockUI, canSeeServer, playPeerJoinSound, playPeerLeaveSound, playMessageSound } from './utils.js';
+
+// Quem está na mesma roda de voz que eu (sem contar eu mesmo)
+function myVoiceRoomPeers(voiceMap) {
+  if (!state.connectedVoiceChannelId || !state.currentUser) return new Set();
+  const me = normUser(state.currentUser.username);
+  return new Set(Object.values(voiceMap)
+    .filter(v => v.channelId === state.connectedVoiceChannelId && normUser(v.username) !== me)
+    .map(v => normUser(v.username)));
+}
+
+function playVoiceRoomChangeSounds(before, after) {
+  const joined = [...after].some(u => !before.has(u));
+  const left = [...before].some(u => !after.has(u));
+  if (joined) playPeerJoinSound();
+  else if (left) playPeerLeaveSound();
+}
+
+let messagesBaselineLoaded = false;
 import { renderAuthPickers, restoreSavedSession } from './auth.js';
 import { startNetworkMonitor, checkHostsHealth } from './network.js';
 import { syncWebRTCPeers, handleIncomingSignal, stopScreenShare, closeAllWebRTC } from './webrtc.js';
@@ -229,9 +247,25 @@ export function startRealtimeListeners() {
     list.sort((a, b) => (a.timestamp || 0) - (b.timestamp || 0));
     state.messagesList = list;
     renderMessages();
+
+    // Som para mensagem nova de outra pessoa, numa sala que eu consigo ver (não na carga inicial)
+    if (messagesBaselineLoaded && state.currentUser) {
+      const me = normUser(state.currentUser.username);
+      const incoming = snap.docChanges().some(ch => {
+        if (ch.type !== 'added') return false;
+        const m = ch.doc.data();
+        if (normUser(m.authorId) === me || Date.now() - (m.timestamp || 0) > 60000) return false;
+        const srv = Object.values(state.serversMap).find(s => s.channels?.some(c => c.id === m.channelId));
+        return !srv || canSeeServer(srv);
+      });
+      if (incoming) playMessageSound();
+    }
+    messagesBaselineLoaded = true;
   });
 
   onSnapshot(colPath('voiceStates'), (snap) => {
+    const peersBefore = myVoiceRoomPeers(state.voiceStatesMap);
+    const channelBefore = state.connectedVoiceChannelId;
     state.rawVoiceStates = {};
     snap.forEach(d => {
       const v = d.data();
@@ -252,6 +286,16 @@ export function startRealtimeListeners() {
         state.voiceViewMode = 'text';
         document.getElementById('voice-connected-panel').classList.add('hidden');
         showToast('Você foi desconectado da sala de voz pelo Admin.');
+      } else if (state.rawVoiceStates[me].channelId && state.rawVoiceStates[me].channelId !== state.connectedVoiceChannelId) {
+        // Um admin me arrastou para outra roda
+        const target = state.rawVoiceStates[me];
+        const srv = state.serversMap[target.serverId];
+        const ch = srv?.channels?.find(c => c.id === target.channelId);
+        if (ch) {
+          state.activeServerId = target.serverId;
+          showToast(`Um admin moveu você para ${ch.name}`);
+          window.joinVoiceChannel(target.channelId, { movedByAdmin: true });
+        }
       }
     }
 
@@ -264,6 +308,10 @@ export function startRealtimeListeners() {
 
     if (state.connectedVoiceChannelId && state.currentUser) {
       syncWebRTCPeers();
+      // Só toca se eu continuo na mesma roda (minha própria entrada/saída já tem som)
+      if (channelBefore === state.connectedVoiceChannelId && !state.isJoiningVoice) {
+        playVoiceRoomChangeSounds(peersBefore, myVoiceRoomPeers(state.voiceStatesMap));
+      }
     }
 
     if (JSON.stringify(state.voiceStatesMap) !== prevVoiceJson) {

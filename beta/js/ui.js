@@ -69,6 +69,17 @@ const facepile = (people, size = 'w-7 h-7 text-[11px]', max = 4) => {
   return `<span class="facepile">${shown}${extra}</span>`;
 };
 
+// Avatares da roda que o admin pode arrastar para outra roda
+const draggablePile = (people, max = 8) => {
+  const shown = people.slice(0, max).map(p => {
+    const u = escapeHtml(normUser(p.username));
+    const name = escapeHtml(state.usersMap[normUser(p.username)]?.name || p.name || p.username);
+    return `<span draggable="true" title="Arraste ${name} para outra roda" ondragstart="voiceDragStart(event, '${u}')" ondragend="voiceDragEnd()" onclick="event.stopPropagation()" class="drag-person">${avatarHtml(p.username, p, 'w-7 h-7 text-[11px]')}</span>`;
+  }).join('');
+  const extra = people.length > max ? `<span class="w-7 h-7 text-[11px] rounded-full bg-white/10 text-[#e6e8f5] font-semibold flex items-center justify-center">+${people.length - max}</span>` : '';
+  return `<span class="facepile is-draggable">${shown}${extra}</span>`;
+};
+
 // Garante que a sala aberta é uma que esta pessoa pode ver
 function ensureVisibleActiveServer() {
   if (canSeeServer(state.serversMap[state.activeServerId])) return;
@@ -130,6 +141,7 @@ export function renderChannels() {
   const connectedCh = channels.find(c => c.id === state.connectedVoiceChannelId);
   if (connectedCh) document.getElementById('voice-channel-label').textContent = `${connectedCh.name} · ${srv.name}`;
 
+  const isAdmin = isCurrentUserAdmin();
   const listEl = document.getElementById('channel-list');
   listEl.innerHTML = `
     <section>
@@ -166,7 +178,7 @@ export function renderChannels() {
           else status = '<span class="text-[11px] font-medium text-[#6c7397]">Vazia</span>';
           return `
             <div class="group/ch relative">
-              <div role="button" tabindex="0" onclick="joinVoiceChannel('${vc.id}')" onkeydown="if(event.key==='Enter')joinVoiceChannel('${vc.id}')" class="roda ${isConnectedHere ? 'is-here' : ''} ${streamer && !isConnectedHere ? 'is-live' : ''}">
+              <div role="button" tabindex="0" ${isAdmin ? `ondragover="voiceDragOver(event, '${vc.id}')" ondragleave="voiceDragLeave(event)" ondrop="voiceDrop(event, '${vc.id}')"` : ''} onclick="joinVoiceChannel('${vc.id}')" onkeydown="if(event.key==='Enter')joinVoiceChannel('${vc.id}')" class="roda ${isConnectedHere ? 'is-here' : ''} ${streamer && !isConnectedHere ? 'is-live' : ''}">
                 <div class="flex items-center justify-between gap-2">
                   <span class="min-w-0 inline-flex items-center gap-1.5">
                     ${restricted ? `<span title="Só para alguns cargos" class="text-[#ffb84a] shrink-0">${ic('lock', 'w-3.5 h-3.5')}</span>` : ''}
@@ -175,7 +187,7 @@ export function renderChannels() {
                   ${status}
                 </div>
                 <div class="mt-2.5 flex items-center justify-between gap-2 min-h-[28px] ${canManage ? 'pr-8' : ''}">
-                  ${occupants.length ? facepile(occupants) : `<span class="text-xs text-[#6c7397]">${isConnectedHere ? '' : 'Toque para entrar'}</span>`}
+                  ${occupants.length ? (isAdmin ? draggablePile(occupants) : facepile(occupants)) : `<span class="text-xs text-[#6c7397]">${isConnectedHere ? '' : 'Toque para entrar'}</span>`}
                   ${streamer ? `<button type="button" onclick="event.stopPropagation(); watchMemberStream('${streamer.username}')" class="h-7 px-2.5 rounded-full bg-[#ff5a6a] hover:bg-[#ec4757] text-white text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer transition">${ic('play', 'w-3 h-3')}Assistir</button>` : ''}
                 </div>
               </div>

@@ -62,6 +62,11 @@ export function playTone(freq, duration = 0.12, type = 'sine', delay = 0) {
   } catch (e) {}
 }
 
+// Sons de aviso: alguém entrou ou saiu da sua roda de voz, ou chegou mensagem
+export const playPeerJoinSound = () => { playTone(587, 0.09, 'sine', 0); playTone(784, 0.12, 'sine', 0.09); };
+export const playPeerLeaveSound = () => { playTone(659, 0.09, 'sine', 0); playTone(440, 0.14, 'sine', 0.09); };
+export const playMessageSound = () => { playTone(988, 0.07, 'triangle', 0); playTone(1319, 0.1, 'triangle', 0.07); };
+
 export function showToast(text) {
   const el = document.getElementById('toast');
   el.textContent = text;

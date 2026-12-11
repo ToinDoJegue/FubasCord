@@ -392,3 +392,11 @@ body .uppercase.font-bold { letter-spacing: 0.04em; font-weight: 600; }
 .room-option input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: 2px; }
 input:checked + .role-chip { color: #fff; border-color: var(--role, var(--accent)); background: color-mix(in srgb, var(--role, var(--accent)) 20%, transparent); }
 input:focus-visible + .role-chip { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* Arrastar pessoas entre rodas (admin) */
+.facepile.is-draggable { gap: 4px; flex-wrap: wrap; }
+.facepile.is-draggable > * { margin-left: 0; }
+.drag-person { cursor: grab; border-radius: 999px; transition: transform .12s ease; }
+.drag-person:hover { transform: translateY(-2px); }
+.drag-person:active { cursor: grabbing; }
+.roda.is-drop { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, transparent); border-style: dashed; }

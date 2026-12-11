@@ -339,12 +339,12 @@ export function closeAllWebRTC() {
 // =========================================================================
 // SALA DE VOZ & COMPARTILHAMENTO DE TELA AO VIVO
 // =========================================================================
-export const joinVoiceChannel = async (channelId) => {
+export const joinVoiceChannel = async (channelId, { movedByAdmin = false } = {}) => {
   if (!state.currentUser) return;
   const srv = state.serversMap[state.activeServerId];
   const ch = srv?.channels?.find(c => c.id === channelId);
   if (!ch) return;
-  if (!canAccessVoice(srv, ch)) { showToast('Esta roda de voz é só para alguns cargos.'); return; }
+  if (!movedByAdmin && !canAccessVoice(srv, ch)) { showToast('Esta roda de voz é só para alguns cargos.'); return; }
 
   const me = normUser(state.currentUser.username);
   const wasConnected = state.connectedVoiceChannelId === channelId;

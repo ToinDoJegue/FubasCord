@@ -264,3 +264,56 @@ export const deleteRole = async (roleId) => {
 
 // Atualiza o selo "silenciado por você" na roda depois de mexer no volume
 export const refreshVoiceSeats = () => renderVoiceStage();
+
+// =========================================================================
+// MOVER PESSOAS ENTRE RODAS DE VOZ (arrastar e soltar, só admin)
+// O admin muda o channelId no voiceStates da pessoa; o app dela percebe e troca de roda.
+// =========================================================================
+let draggedVoiceUser = null;
+
+export function voiceDragStart(event, rawUsername) {
+  if (!isCurrentUserAdmin()) { event.preventDefault(); return; }
+  draggedVoiceUser = normUser(rawUsername);
+  event.dataTransfer.effectAllowed = 'move';
+  event.dataTransfer.setData('text/plain', draggedVoiceUser);
+  event.stopPropagation();
+}
+
+export function voiceDragEnd() {
+  draggedVoiceUser = null;
+  document.querySelectorAll('.roda.is-drop').forEach(el => el.classList.remove('is-drop'));
+}
+
+export function voiceDragOver(event, channelId) {
+  if (!draggedVoiceUser || state.voiceStatesMap[draggedVoiceUser]?.channelId === channelId) return;
+  event.preventDefault();
+  event.dataTransfer.dropEffect = 'move';
+  event.currentTarget.classList.add('is-drop');
+}
+
+export function voiceDragLeave(event) {
+  if (!event.currentTarget.contains(event.relatedTarget)) event.currentTarget.classList.remove('is-drop');
+}
+
+export async function voiceDrop(event, channelId) {
+  event.preventDefault();
+  const username = draggedVoiceUser;
+  voiceDragEnd();
+  if (!username || !isCurrentUserAdmin()) return;
+  const vState = state.voiceStatesMap[username];
+  const srv = state.serversMap[state.activeServerId];
+  const ch = srv?.channels?.find(c => c.id === channelId && c.type === 'voice');
+  if (!vState || !ch || vState.channelId === channelId) return;
+
+  const name = state.usersMap[username]?.name || username;
+  if (username === normUser(state.currentUser.username)) {
+    await window.joinVoiceChannel(channelId);
+    return;
+  }
+  try {
+    await updateDoc(docPath('voiceStates', username), { channelId, serverId: state.activeServerId, movedBy: normUser(state.currentUser.username) });
+    showToast(`${name} foi movido para ${ch.name}`);
+  } catch (e) {
+    showToast('Não foi possível mover essa pessoa.');
+  }
+}

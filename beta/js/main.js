@@ -45,7 +45,7 @@ import {
   openServerSettingsModal, handleSaveServerSettings, refreshRoomPhotoPreview, handleRoomPhotoSelected, removeRoomPhoto,
   confirmDeleteRoom, deleteRoom, openEditChannelModal, handleSaveChannelEdit, toggleVoiceAccessRoles
 } from './rooms.js';
-import { openMemberMenu, closeMemberMenu, toggleMemberAdmin, assignMemberRole, openRolesModal, pickRoleColor, handleCreateRole, deleteRole, refreshVoiceSeats } from './members.js';
+import { openMemberMenu, closeMemberMenu, toggleMemberAdmin, assignMemberRole, openRolesModal, pickRoleColor, handleCreateRole, deleteRole, refreshVoiceSeats, voiceDragStart, voiceDragEnd, voiceDragOver, voiceDragLeave, voiceDrop } from './members.js';
 
 // Aplica o tema salvo neste aparelho antes de qualquer coisa aparecer
 applyTheme(getSavedTheme());
@@ -53,6 +53,7 @@ applyTheme(getSavedTheme());
 Object.assign(window, {
   toggleRoomCreationLock, refreshRoomPhotoPreview, handleRoomPhotoSelected, removeRoomPhoto, confirmDeleteRoom, deleteRoom, toggleVoiceAccessRoles,
   openMemberMenu, closeMemberMenu, toggleMemberAdmin, assignMemberRole, openRolesModal, pickRoleColor, handleCreateRole, deleteRole, refreshVoiceSeats,
+  voiceDragStart, voiceDragEnd, voiceDragOver, voiceDragLeave, voiceDrop,
   checkHostsHealth,
   showToast,
   renderMessages,
