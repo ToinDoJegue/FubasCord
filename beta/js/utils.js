@@ -247,5 +247,10 @@ export function canAccessVoice(srv, ch) {
 }
 
 export function roomPhotoSrc(srv) {
+  // GIF grande: guardado em pedaços, juntado em state.roomPhotoCache quando termina de baixar
+  if (srv?.photoId && srv?.photoChunks > 0) {
+    const cached = state.roomPhotoCache?.[srv.photoId];
+    return typeof cached === 'string' && ROOM_PHOTO_RE.test(cached) ? cached : '';
+  }
   return typeof srv?.photo === 'string' && ROOM_PHOTO_RE.test(srv.photo) ? srv.photo : '';
 }

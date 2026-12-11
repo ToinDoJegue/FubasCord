@@ -12,7 +12,28 @@ import { renderServers, renderChannels, renderMessages, renderVoiceStage, render
 import { openModal } from './modals.js';
 import { getServerRoles, safeRoleColor } from './members.js';
 
-const MAX_GIF_BYTES = 450 * 1024;
+const MAX_GIF_BYTES = 3 * 1024 * 1024;
+// O Firestore aceita no máximo 1 MB por documento: fotos grandes vão em pedaços na coleção roomPhotos
+const INLINE_PHOTO_MAX_CHARS = 600 * 1024;
+const PHOTO_CHUNK_CHARS = 700 * 1024;
+
+const photoChunkId = (photoId, i) => `${photoId}_${i}`;
+
+async function uploadPhotoChunks(srvId, dataUrl) {
+  const photoId = `rp-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+  const chunks = [];
+  for (let i = 0; i < dataUrl.length; i += PHOTO_CHUNK_CHARS) chunks.push(dataUrl.slice(i, i + PHOTO_CHUNK_CHARS));
+  if (state.isCloudReady) {
+    await Promise.all(chunks.map((data, i) => setDoc(docPath('roomPhotos', photoChunkId(photoId, i)), { photoId, serverId: srvId, idx: i, total: chunks.length, data })));
+  }
+  state.roomPhotoCache[photoId] = dataUrl;
+  return { photoId, photoChunks: chunks.length };
+}
+
+function deletePhotoChunks(srv) {
+  if (!state.isCloudReady || !srv?.photoId || !(srv.photoChunks > 0)) return;
+  for (let i = 0; i < srv.photoChunks; i++) deleteDoc(docPath('roomPhotos', photoChunkId(srv.photoId, i))).catch(() => {});
+}
 const me = () => normUser(state.currentUser?.username);
 const activeServer = () => state.serversMap[state.activeServerId];
 const firstLetter = (name) => (Array.from(String(name || '?').trim())[0] || '?').toUpperCase();
@@ -228,7 +249,7 @@ export const openServerSettingsModal = () => {
             <input type="file" accept="image/png,image/jpeg,image/webp,image/gif" onchange="handleRoomPhotoSelected(event)" class="hidden" />
           </label>
           <button type="button" id="room-photo-remove" onclick="removeRoomPhoto()" class="text-xs text-[#8f96b8] hover:text-[#ff5a6a] cursor-pointer ${roomPhotoSrc(srv) ? '' : 'hidden'}">Remover foto</button>
-          <p class="text-[11px] text-[#6c7397]">GIF animado até 450 KB. Fotos são cortadas em quadrado.</p>
+          <p class="text-[11px] text-[#6c7397]">GIF animado até 3 MB. Fotos são cortadas em quadrado.</p>
         </div>
       </section>
 
@@ -308,7 +329,7 @@ export const handleRoomPhotoSelected = async (e) => {
   if (!file) return;
   try {
     if (file.type === 'image/gif') {
-      if (file.size > MAX_GIF_BYTES) { showToast('Esse GIF é grande demais. Use um de até 450 KB.'); return; }
+      if (file.size > MAX_GIF_BYTES) { showToast('Esse GIF é grande demais. Use um de até 3 MB.'); return; }
       draftPhoto = await new Promise((resolve, reject) => {
         const reader = new FileReader();
         reader.onload = () => resolve(String(reader.result));
@@ -363,10 +384,20 @@ export const handleSaveServerSettings = async (e) => {
     showToast('Precisa existir pelo menos uma sala para todos.');
     return;
   }
-  if (draftPhoto !== undefined) patch.photo = draftPhoto;
+  const oldPhoto = { photoId: srv.photoId, photoChunks: srv.photoChunks };
+  const photoChanged = draftPhoto !== undefined;
 
   try {
+    if (photoChanged) {
+      if (draftPhoto && draftPhoto.length > INLINE_PHOTO_MAX_CHARS) {
+        showToast('Enviando o GIF...');
+        Object.assign(patch, { photo: '' }, await uploadPhotoChunks(srv.id, draftPhoto));
+      } else {
+        Object.assign(patch, { photo: draftPhoto, photoId: null, photoChunks: 0 });
+      }
+    }
     await saveServerPatch(srv, patch);
+    if (photoChanged) deletePhotoChunks(oldPhoto);
     draftPhoto = undefined;
     window.closeModal();
     showToast('Sala atualizada.');
@@ -407,6 +438,7 @@ export const deleteRoom = async (srvId) => {
     if (state.connectedVoiceChannelId && channelIds.has(state.connectedVoiceChannelId)) await window.disconnectVoice();
     if (state.isCloudReady) {
       await deleteDoc(docPath('servers', srvId));
+      deletePhotoChunks(srv);
       const msgs = state.messagesList.filter(m => channelIds.has(m.channelId));
       await Promise.allSettled(msgs.map(m => deleteDoc(docPath('messages', m.id))));
     }

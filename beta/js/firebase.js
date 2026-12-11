@@ -28,6 +28,27 @@ function playVoiceRoomChangeSounds(before, after) {
 }
 
 let messagesBaselineLoaded = false;
+
+// GIFs grandes de sala ficam em pedaços (coleção roomPhotos); baixa, junta e guarda em cache
+const roomPhotoLoading = new Set();
+function loadChunkedRoomPhotos() {
+  Object.values(state.serversMap).forEach(srv => {
+    const { photoId, photoChunks } = srv || {};
+    if (!photoId || !(photoChunks > 0) || photoChunks > 10) return;
+    if (state.roomPhotoCache[photoId] || roomPhotoLoading.has(photoId) || !canSeeServer(srv)) return;
+    roomPhotoLoading.add(photoId);
+    Promise.all(Array.from({ length: photoChunks }, (_, i) => getDoc(docPath('roomPhotos', `${photoId}_${i}`))))
+      .then(snaps => {
+        const parts = snaps.map(s => (s.exists() ? s.data().data : null));
+        if (parts.some(p => typeof p !== 'string')) throw new Error('pedaço faltando');
+        state.roomPhotoCache[photoId] = parts.join('');
+        renderServers();
+        renderChannels();
+      })
+      .catch(err => console.warn('Foto da sala não carregou:', err))
+      .finally(() => roomPhotoLoading.delete(photoId));
+  });
+}
 import { renderAuthPickers, restoreSavedSession } from './auth.js';
 import { startNetworkMonitor, checkHostsHealth } from './network.js';
 import { syncWebRTCPeers, handleIncomingSignal, stopScreenShare, closeAllWebRTC } from './webrtc.js';
@@ -239,6 +260,7 @@ export function startRealtimeListeners() {
     }
     renderServers();
     renderChannels();
+    loadChunkedRoomPhotos();
   });
 
   onSnapshot(colPath('messages'), (snap) => {

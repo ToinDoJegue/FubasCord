@@ -66,6 +66,7 @@ export const state = {
   peerConnections: {},
   remoteStreams: {},
   processedSignals: new Set(),
+  roomPhotoCache: {},
 
   // Cadastro & Presença
   selectedRegEmoji: '😎',
