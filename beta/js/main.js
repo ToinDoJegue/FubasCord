@@ -5,6 +5,7 @@ import { state } from './state.js';
 import { initBackend } from './firebase.js';
 import { checkHostsHealth } from './network.js';
 import { showToast, applyTheme, getSavedTheme } from './utils.js';
+import { startAuthScene } from './authScene.js';
 import {
   updateAudioPrefToggle, updateAudioPrefSlider, updateAudioPrefDevice, resetAudioPrefsDefault,
   stopAudioSettingsPreview, toggleMicLoopbackTest, startAudioSettingsMeter,
@@ -49,6 +50,7 @@ import { openMemberMenu, closeMemberMenu, toggleMemberAdmin, assignMemberRole, o
 
 // Aplica o tema salvo neste aparelho antes de qualquer coisa aparecer
 applyTheme(getSavedTheme());
+startAuthScene();
 
 Object.assign(window, {
   toggleRoomCreationLock, refreshRoomPhotoPreview, handleRoomPhotoSelected, removeRoomPhoto, confirmDeleteRoom, deleteRoom, toggleVoiceAccessRoles,

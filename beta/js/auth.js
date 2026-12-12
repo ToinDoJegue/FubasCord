@@ -227,6 +227,8 @@ export async function restoreSavedSession() {
         completeSignIn(u, false, true);
       } else {
         state.pendingSavedUser = u;
+        // Pré-logado: a tela de entrada já usa o tema da conta (mesmo que trocado em outro aparelho)
+        if (u.theme) applyTheme(u.theme);
         showSavedSessionCard(u);
       }
     }
