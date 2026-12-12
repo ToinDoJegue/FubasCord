@@ -33,6 +33,7 @@ export const state = {
 
   // Voz & Transmissão
   connectedVoiceChannelId: null,
+  connectedVoiceServerId: null,
   isJoiningVoice: false,
   voiceViewMode: 'text',
   watchingStreamId: null,

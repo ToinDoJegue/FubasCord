@@ -3,8 +3,8 @@
 // =========================================================================
 import { AVATAR_EMOJIS, AVATAR_COLORS, DEFAULT_INVITE_CODE } from './config.js';
 import { state } from './state.js';
-import { normUser, hashPassword, showToast, applyRegistrationLockUI, escapeHtml, paintAvatarEl, applyTheme } from './utils.js';
-import { docPath, setDoc, getDoc, updateDoc, deleteDoc } from './firebase.js';
+import { normUser, sanitizeUsername, hashPassword, showToast, applyRegistrationLockUI, escapeHtml, paintAvatarEl, applyTheme } from './utils.js';
+import { colPath, docPath, setDoc, getDoc, getDocs, updateDoc, deleteDoc, query, limit } from './firebase.js';
 import { loadUserAudioPrefs } from './audio.js';
 import { renderAll } from './ui.js';
 
@@ -55,7 +55,7 @@ export const handleRegister = async (e) => {
   }
 
   const name = document.getElementById('reg-name').value.trim();
-  const username = normUser(document.getElementById('reg-username').value).replace(/[^a-z0-9._-]/g, '');
+  const username = sanitizeUsername(document.getElementById('reg-username').value);
   const password = document.getElementById('reg-password').value;
 
   if (!name || username.length < 2) {
@@ -64,8 +64,19 @@ export const handleRegister = async (e) => {
     return;
   }
 
+  if (password.length < 4) {
+    errEl.textContent = 'A senha precisa ter pelo menos 4 caracteres.';
+    errEl.classList.remove('hidden');
+    return;
+  }
+
   const passwordHash = await hashPassword(password);
-  const isFirstUser = Object.keys(state.usersMap).length === 0;
+  // Pergunta ao servidor se já existe alguém: a lista local pode ainda não ter carregado
+  let isFirstUser = Object.keys(state.usersMap).length === 0;
+  if (isFirstUser && state.isCloudReady) {
+    const anyUser = await getDocs(query(colPath('users'), limit(1)));
+    isFirstUser = anyUser.empty;
+  }
 
   const userData = {
     username,
@@ -108,7 +119,7 @@ export const handleLogin = async (e) => {
   const errEl = document.getElementById('login-error');
   errEl.classList.add('hidden');
 
-  const username = normUser(document.getElementById('login-username').value);
+  const username = sanitizeUsername(document.getElementById('login-username').value);
   const password = document.getElementById('login-password').value;
   const passwordHash = await hashPassword(password);
 
@@ -202,7 +213,7 @@ export async function restoreSavedSession() {
   try {
     const saved = JSON.parse(localStorage.getItem('fubascord_session') || 'null');
     if (!saved || !saved.username) return;
-    const uname = normUser(saved.username);
+    const uname = sanitizeUsername(saved.username);
     let u = state.usersMap[uname];
     if (!u && state.isCloudReady) {
       const snap = await getDoc(docPath('users', uname));

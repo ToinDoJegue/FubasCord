@@ -3,7 +3,7 @@
 // =========================================================================
 import { RTC_CONFIG } from './config.js';
 import { state } from './state.js';
-import { normUser, logNetEvent, playTone, showToast, canAccessVoice } from './utils.js';
+import { normUser, logNetEvent, playTone, showToast, canAccessVoice, canSeeServer } from './utils.js';
 import { colPath, docPath, setDoc, updateDoc, deleteDoc, addDoc, rebuildActiveVoiceStates } from './firebase.js';
 import {
   buildProcessedMicStream, teardownMicPipeline,
@@ -11,7 +11,7 @@ import {
   applySpeakingVisualsForUser
 } from './audio.js';
 import { adaptWebRTCQuality } from './network.js';
-import { renderChannels, renderVoiceStage, renderMeBar, updateLiveJumpBanner } from './ui.js';
+import { renderServers, renderChannels, renderVoiceStage, renderMeBar, updateLiveJumpBanner } from './ui.js';
 
 export async function acquireMicrophone(forceReacquire = false) {
   if (!forceReacquire && state.localMicStream && state.localMicStream.getAudioTracks().some(t => t.readyState === 'live')) {
@@ -350,6 +350,7 @@ export const joinVoiceChannel = async (channelId, { movedByAdmin = false } = {})
   const wasConnected = state.connectedVoiceChannelId === channelId;
   state.isJoiningVoice = true;
   state.connectedVoiceChannelId = channelId;
+  state.connectedVoiceServerId = state.activeServerId;
   state.voiceViewMode = 'voice';
   state.watchingStreamId = null;
   ensureVadAudioCtx();
@@ -411,6 +412,7 @@ export const disconnectVoice = async () => {
     }
   }
   state.connectedVoiceChannelId = null;
+  state.connectedVoiceServerId = null;
   state.watchingStreamId = null;
   state.voiceViewMode = 'text';
 
@@ -442,7 +444,13 @@ export const watchMemberStream = async (rawStreamerUsername) => {
   if (!vState || !vState.isStreaming) return;
   logNetEvent('SCREEN', `Clicou para assistir tela de @${streamerUsername}`);
   if (state.connectedVoiceChannelId !== vState.channelId) {
+    // A live pode estar em outra sala: abre a sala dona dessa roda antes de entrar
+    const srv = Object.values(state.serversMap).find(s => s?.channels?.some(c => c.id === vState.channelId));
+    if (!srv || !canSeeServer(srv)) { showToast('Essa transmissão está numa sala que você não pode ver.'); return; }
+    state.activeServerId = srv.id;
+    renderServers();
     await window.joinVoiceChannel(vState.channelId);
+    if (state.connectedVoiceChannelId !== vState.channelId) return; // não conseguiu entrar (cargo, microfone…)
   }
   state.watchingStreamId = streamerUsername;
   state.voiceViewMode = 'voice';

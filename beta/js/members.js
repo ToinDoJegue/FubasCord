@@ -4,7 +4,7 @@
 // e memberRoles = { usuario: roleId }. Só admin cria, edita e atribui.
 // =========================================================================
 import { state } from './state.js';
-import { normUser, isCurrentUserAdmin, escapeHtml, showToast, ic, avatarHtml } from './utils.js';
+import { normUser, isCurrentUserAdmin, escapeHtml, jsStr, showToast, ic, avatarHtml } from './utils.js';
 import { docPath, updateDoc } from './firebase.js';
 import { getPeerVolume } from './audio.js';
 import { renderMembers, renderVoiceStage } from './ui.js';
@@ -14,7 +14,6 @@ export const ROLE_COLORS = ['#6f7dff', '#ff78c4', '#2ec98a', '#ffb84a', '#5cc6ff
 const ROLE_ID_RE = /^role-[a-z0-9]+$/i;
 
 const activeServer = () => state.serversMap[state.activeServerId];
-const jsArg = (s) => escapeHtml(String(s || '').replace(/['\\]/g, ''));
 export const safeRoleColor = (c) => (ROLE_COLORS.includes(c) ? c : ROLE_COLORS[0]);
 
 export function getServerRoles(srv = activeServer()) {
@@ -88,27 +87,27 @@ export function renderMemberMenu() {
     <div class="menu-sep"></div>
     <p class="menu-label">Volume para você</p>
     <div class="flex items-center gap-2 px-2.5 h-10">
-      <button type="button" onclick="togglePeerLocalMute('${jsArg(key)}', event); refreshVoiceSeats()" title="Silenciar ou ativar o áudio desta pessoa" aria-label="Silenciar ou ativar" data-peer-vol-icon="${escapeHtml(key)}" class="text-[#b6bbd6] hover:text-white cursor-pointer">${ic(vol === 0 ? 'volume-off' : (vol < 50 ? 'volume-low' : 'volume'), 'w-4 h-4')}</button>
-      <input type="range" min="0" max="100" value="${vol}" data-peer-vol-slider="${escapeHtml(key)}" oninput="setPeerVolume('${jsArg(key)}', this.value, event)" onchange="refreshVoiceSeats()" aria-label="Volume" class="flex-1 min-w-0 h-1.5 accent-[#6f7dff] cursor-pointer" />
+      <button type="button" onclick="togglePeerLocalMute(${jsStr(key)}, event); refreshVoiceSeats()" title="Silenciar ou ativar o áudio desta pessoa" aria-label="Silenciar ou ativar" data-peer-vol-icon="${escapeHtml(key)}" class="text-[#b6bbd6] hover:text-white cursor-pointer">${ic(vol === 0 ? 'volume-off' : (vol < 50 ? 'volume-low' : 'volume'), 'w-4 h-4')}</button>
+      <input type="range" min="0" max="100" value="${vol}" data-peer-vol-slider="${escapeHtml(key)}" oninput="setPeerVolume(${jsStr(key)}, this.value, event)" onchange="refreshVoiceSeats()" aria-label="Volume" class="flex-1 min-w-0 h-1.5 accent-[#6f7dff] cursor-pointer" />
       <span data-peer-vol-label="${escapeHtml(key)}" class="text-[11px] font-mono text-[#b6bbd6] w-9 text-right">${vol}%</span>
     </div>` : '';
 
   const watch = vState?.isStreaming && !isMe ? `
-    <button type="button" onclick="closeMemberMenu(); watchMemberStream('${jsArg(key)}')" class="menu-item">${ic('play', 'w-4 h-4 text-[#ff5a6a]')}Assistir a tela</button>` : '';
+    <button type="button" onclick="closeMemberMenu(); watchMemberStream(${jsStr(key)})" class="menu-item">${ic('play', 'w-4 h-4 text-[#ff5a6a]')}Assistir a tela</button>` : '';
 
   const adminBlock = isAdmin ? `
     <div class="menu-sep"></div>
     <p class="menu-label">Cargo</p>
     <div class="flex flex-wrap gap-1.5 px-2 pb-2">
-      <button type="button" onclick="assignMemberRole('${jsArg(key)}', '')" class="role-chip ${!role ? 'is-active' : ''}">Sem cargo</button>
+      <button type="button" onclick="assignMemberRole(${jsStr(key)}, '')" class="role-chip ${!role ? 'is-active' : ''}">Sem cargo</button>
       ${roles.map(r => `
-        <button type="button" onclick="assignMemberRole('${jsArg(key)}', '${r.id}')" style="--role:${safeRoleColor(r.color)}" class="role-chip ${role?.id === r.id ? 'is-active' : ''}"><span class="role-dot"></span>${escapeHtml(r.name)}</button>
+        <button type="button" onclick="assignMemberRole(${jsStr(key)}, ${jsStr(r.id)})" style="--role:${safeRoleColor(r.color)}" class="role-chip ${role?.id === r.id ? 'is-active' : ''}"><span class="role-dot"></span>${escapeHtml(r.name)}</button>
       `).join('')}
       <button type="button" onclick="openRolesModal()" class="role-chip !border-dashed">${ic('plus', 'w-3 h-3')}Novo cargo</button>
     </div>
-    ${!isMe ? `<button type="button" onclick="toggleMemberAdmin('${jsArg(key)}', event)" class="menu-item">${ic('shield', 'w-4 h-4 text-[#a9b2ff]')}${user.isAdmin ? 'Remover admin' : 'Tornar admin'}</button>` : ''}
-    ${canModerate && vState ? `<button type="button" onclick="closeMemberMenu(); adminKickFromVoice('${jsArg(key)}', event)" class="menu-item">${ic('user-x', 'w-4 h-4 text-[#ffb84a]')}Tirar da roda</button>` : ''}
-    ${canModerate ? `<button type="button" onclick="closeMemberMenu(); adminDeleteUserProfile('${jsArg(key)}', event)" class="menu-item danger">${ic('trash', 'w-4 h-4')}Excluir perfil</button>` : ''}
+    ${!isMe ? `<button type="button" onclick="toggleMemberAdmin(${jsStr(key)}, event)" class="menu-item">${ic('shield', 'w-4 h-4 text-[#a9b2ff]')}${user.isAdmin ? 'Remover admin' : 'Tornar admin'}</button>` : ''}
+    ${canModerate && vState ? `<button type="button" onclick="closeMemberMenu(); adminKickFromVoice(${jsStr(key)}, event)" class="menu-item">${ic('user-x', 'w-4 h-4 text-[#ffb84a]')}Tirar da roda</button>` : ''}
+    ${canModerate ? `<button type="button" onclick="closeMemberMenu(); adminDeleteUserProfile(${jsStr(key)}, event)" class="menu-item danger">${ic('trash', 'w-4 h-4')}Excluir perfil</button>` : ''}
   ` : '';
 
   const empty = isMe && !isAdmin ? `
@@ -196,7 +195,7 @@ export const openRolesModal = () => {
             <span class="role-dot !w-3 !h-3" style="--role:${safeRoleColor(r.color)}"></span>
             <span class="flex-1 min-w-0 truncate text-sm font-semibold text-white">${escapeHtml(r.name)}</span>
             <span class="text-xs text-[#8f96b8]">${counts[r.id] || 0} ${counts[r.id] === 1 ? 'pessoa' : 'pessoas'}</span>
-            <button type="button" onclick="deleteRole('${r.id}')" title="Apagar cargo" aria-label="Apagar cargo ${escapeHtml(r.name)}" class="icon-btn hover:!text-[#ff5a6a] hover:!bg-[#ff5a6a]/15">${ic('trash', 'w-4 h-4')}</button>
+            <button type="button" onclick="deleteRole(${jsStr(r.id)})" title="Apagar cargo" aria-label="Apagar cargo ${escapeHtml(r.name)}" class="icon-btn hover:!text-[#ff5a6a] hover:!bg-[#ff5a6a]/15">${ic('trash', 'w-4 h-4')}</button>
           </div>
         `).join('') || '<p class="text-sm text-[#8f96b8] bg-black/20 border border-white/[0.06] rounded-2xl p-4 text-center">Nenhum cargo ainda. Crie o primeiro abaixo.</p>'}
       </div>
@@ -207,7 +206,7 @@ export const openRolesModal = () => {
           <input id="new-role-name" type="text" required maxlength="20" placeholder="Ex: Veteranos, Time da ranked" class="field" />
         </div>
         <div id="new-role-colors" class="flex flex-wrap gap-2">
-          ${ROLE_COLORS.map(c => `<button type="button" onclick="pickRoleColor('${c}')" aria-label="Cor ${c}" style="background:${c}" class="w-8 h-8 rounded-full cursor-pointer transition ${c === draftRoleColor ? 'ring-2 ring-white ring-offset-2 ring-offset-[#131829]' : 'opacity-70 hover:opacity-100'}"></button>`).join('')}
+          ${ROLE_COLORS.map(c => `<button type="button" onclick="pickRoleColor(${jsStr(c)})" aria-label="Cor ${c}" style="background:${c}" class="w-8 h-8 rounded-full cursor-pointer transition ${c === draftRoleColor ? 'ring-2 ring-white ring-offset-2 ring-offset-[#131829]' : 'opacity-70 hover:opacity-100'}"></button>`).join('')}
         </div>
       </div>
 

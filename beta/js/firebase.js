@@ -4,7 +4,8 @@
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js';
 import { getAuth, signInAnonymously, signInWithCustomToken, onAuthStateChanged } from 'https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js';
 import {
-  getFirestore, collection, doc, setDoc, getDoc, updateDoc, deleteDoc, onSnapshot, addDoc
+  getFirestore, collection, doc, setDoc, getDoc, getDocs, updateDoc, deleteDoc, onSnapshot, addDoc,
+  query, limit, arrayUnion, arrayRemove, FieldPath
 } from 'https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js';
 
 import { APP_ID, firebaseConfig, DEFAULT_INVITE_CODE } from './config.js';
@@ -54,16 +55,29 @@ import { startNetworkMonitor, checkHostsHealth } from './network.js';
 import { syncWebRTCPeers, handleIncomingSignal, stopScreenShare, closeAllWebRTC } from './webrtc.js';
 import { renderMeBar, renderServers, renderChannels, renderMessages, renderMembers, renderVoiceStage, updateLiveJumpBanner } from './ui.js';
 
-export { setDoc, getDoc, updateDoc, deleteDoc, addDoc };
+export { setDoc, getDoc, getDocs, updateDoc, deleteDoc, addDoc, query, limit, arrayUnion, arrayRemove, FieldPath };
 
 export const colPath = (colName) => collection(state.db, 'artifacts', APP_ID, 'public', 'data', colName);
 export const docPath = (colName, id) => doc(state.db, 'artifacts', APP_ID, 'public', 'data', colName, id);
 
-// Sem exclusão automática de outros usuários por diferença de relógio do Windows
-export function rebuildActiveVoiceStates() {
+// Quem fecha o app à força deixa um voiceState "fantasma". Para não depender do relógio
+// de cada PC (lastPing vem do relógio de quem grava), anotamos a hora local em que vimos
+// o lastPing de cada pessoa mudar. O heartbeat grava a cada 8 s; sem mudança por 90 s = fantasma.
+export const VOICE_GHOST_MS = 90000;
+const voiceSeen = {}; // usuario -> { ping, at }
+
+export function noteVoicePing(key, lastPing, now = Date.now()) {
+  const prev = voiceSeen[key];
+  if (!prev || prev.ping !== lastPing) voiceSeen[key] = { ping: lastPing, at: now };
+}
+
+export function rebuildActiveVoiceStates(now = Date.now()) {
+  const me = state.currentUser ? normUser(state.currentUser.username) : '';
   const filtered = {};
   Object.entries(state.rawVoiceStates).forEach(([key, vState]) => {
     if (!vState || !vState.channelId) return;
+    const seen = voiceSeen[key];
+    if (key !== me && seen && now - seen.at > VOICE_GHOST_MS) return;
     filtered[key] = vState;
   });
   state.voiceStatesMap = filtered;
@@ -84,7 +98,7 @@ export function startPresenceHeartbeat() {
         name: state.currentUser.name,
         emoji: state.currentUser.emoji,
         color: state.currentUser.color,
-        serverId: state.activeServerId,
+        serverId: state.connectedVoiceServerId || state.activeServerId,
         channelId: state.connectedVoiceChannelId,
         isMuted: state.isMuted,
         isDeafened: state.isDeafened,
@@ -293,6 +307,7 @@ export function startRealtimeListeners() {
       const v = d.data();
       const key = normUser(v.username || d.id);
       state.rawVoiceStates[key] = { ...v, username: key };
+      noteVoicePing(key, v.lastPing);
     });
 
     const prevVoiceJson = JSON.stringify(state.voiceStatesMap);
@@ -304,6 +319,7 @@ export function startRealtimeListeners() {
         if (state.isSharingScreen) stopScreenShare(true);
         closeAllWebRTC();
         state.connectedVoiceChannelId = null;
+        state.connectedVoiceServerId = null;
         state.watchingStreamId = null;
         state.voiceViewMode = 'text';
         document.getElementById('voice-connected-panel').classList.add('hidden');

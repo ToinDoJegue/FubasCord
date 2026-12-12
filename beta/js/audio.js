@@ -393,10 +393,10 @@ export function unregisterVadStream(rawKey) {
 }
 
 export function applySpeakingVisualsForUser(key, isSpeaking) {
-  document.querySelectorAll(`[data-speaking-avatar="${key}"]`).forEach(el => {
+  document.querySelectorAll(`[data-speaking-avatar="${CSS.escape(key)}"]`).forEach(el => {
     el.classList.toggle('speaking-ring', isSpeaking);
   });
-  document.querySelectorAll(`[data-speaking-card="${key}"]`).forEach(el => {
+  document.querySelectorAll(`[data-speaking-card="${CSS.escape(key)}"]`).forEach(el => {
     el.classList.toggle('speaking-card', isSpeaking);
     el.classList.toggle('border-[#1f2542]', !isSpeaking);
   });

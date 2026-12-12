@@ -1,0 +1,11 @@
+{
+  "name": "fubascord-beta-tests",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --import ./register.mjs --test test.mjs"
+  },
+  "devDependencies": {
+    "jsdom": "^24.1.3"
+  }
+}
