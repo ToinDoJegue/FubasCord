@@ -2,10 +2,12 @@
 // INTERFACE PRINCIPAL, RENDERIZAÇÃO E AÇÕES DO CHAT
 // =========================================================================
 import { QUICK_EMOJIS } from './config.js';
+
+const REACTION_EMOJIS = new Set(QUICK_EMOJIS);
 import { state } from './state.js';
 import { normUser, isCurrentUserAdmin, escapeHtml, formatMessageText, showToast, ic, avatarHtml, paintAvatarEl, applyTheme,
-  isPrivateServer, canSeeServer, canManageServer, visibleServers, canAccessVoice, voiceAllowedRoles, roomPhotoSrc } from './utils.js';
-import { colPath, docPath, updateDoc, deleteDoc, addDoc } from './firebase.js';
+  isPrivateServer, canSeeServer, canManageServer, visibleServers, canAccessVoice, voiceAllowedRoles, roomPhotoSrc, jsStr, isSafeChatImage } from './utils.js';
+import { colPath, docPath, updateDoc, deleteDoc, addDoc, arrayUnion, arrayRemove, FieldPath } from './firebase.js';
 import { getPeerVolume } from './audio.js';
 import { attachStreamToStage } from './webrtc.js';
 import { getServerRoles, getMemberRole, safeRoleColor } from './members.js';
@@ -21,7 +23,7 @@ export function renderAll() {
   updateLiveJumpBanner();
   updateNetworkBadges();
   document.getElementById('emoji-grid').innerHTML = QUICK_EMOJIS.map(e => `
-    <button type="button" onclick="insertEmoji('${e}')" class="h-8 rounded-lg hover:bg-white/[0.07] cursor-pointer transition">${e}</button>
+    <button type="button" onclick="insertEmoji(${jsStr(e)})" class="h-8 rounded-lg hover:bg-white/[0.07] cursor-pointer transition">${e}</button>
   `).join('');
 }
 
@@ -54,12 +56,12 @@ function serverGlyph(srv) {
 }
 
 const editChannelBtn = (chId, pos = 'right-2 top-1/2 -translate-y-1/2', label = 'Editar') => `
-  <button type="button" onclick="openEditChannelModal('${chId}', event)" title="${label}" aria-label="${label}" class="absolute ${pos} w-7 h-7 rounded-full flex items-center justify-center text-[#8f96b8] hover:text-white bg-[var(--bg)]/70 hover:bg-white/[0.12] opacity-0 group-hover/ch:opacity-100 focus:opacity-100 transition cursor-pointer">${ic('pencil', 'w-3.5 h-3.5')}</button>`;
+  <button type="button" onclick="openEditChannelModal(${jsStr(chId)}, event)" title="${label}" aria-label="${label}" class="absolute ${pos} w-7 h-7 rounded-full flex items-center justify-center text-[#8f96b8] hover:text-white bg-[var(--bg)]/70 hover:bg-white/[0.12] opacity-0 group-hover/ch:opacity-100 focus:opacity-100 transition cursor-pointer">${ic('pencil', 'w-3.5 h-3.5')}</button>`;
 
 const sectionHeader = (title, type, createLabel, canCreate) => `
   <div class="flex items-center justify-between px-1 mb-2 min-h-[28px]">
     <span class="side-label">${title}</span>
-    ${canCreate ? `<button type="button" onclick="openCreateChannelModal('${type}')" title="${createLabel}" aria-label="${createLabel}" class="h-7 pl-2 pr-2.5 rounded-full inline-flex items-center gap-1 text-[11px] font-semibold text-[#8f96b8] hover:text-white hover:bg-white/[0.06] cursor-pointer transition">${ic('plus', 'w-3.5 h-3.5')}Criar</button>` : ''}
+    ${canCreate ? `<button type="button" onclick="openCreateChannelModal(${jsStr(type)})" title="${createLabel}" aria-label="${createLabel}" class="h-7 pl-2 pr-2.5 rounded-full inline-flex items-center gap-1 text-[11px] font-semibold text-[#8f96b8] hover:text-white hover:bg-white/[0.06] cursor-pointer transition">${ic('plus', 'w-3.5 h-3.5')}Criar</button>` : ''}
   </div>`;
 
 const facepile = (people, size = 'w-7 h-7 text-[11px]', max = 4) => {
@@ -72,9 +74,9 @@ const facepile = (people, size = 'w-7 h-7 text-[11px]', max = 4) => {
 // Avatares da roda que o admin pode arrastar para outra roda
 const draggablePile = (people, max = 8) => {
   const shown = people.slice(0, max).map(p => {
-    const u = escapeHtml(normUser(p.username));
+    const u = normUser(p.username);
     const name = escapeHtml(state.usersMap[normUser(p.username)]?.name || p.name || p.username);
-    return `<span draggable="true" title="Arraste ${name} para outra roda" ondragstart="voiceDragStart(event, '${u}')" ondragend="voiceDragEnd()" onclick="event.stopPropagation()" class="drag-person">${avatarHtml(p.username, p, 'w-7 h-7 text-[11px]')}</span>`;
+    return `<span draggable="true" title="Arraste ${name} para outra roda" ondragstart="voiceDragStart(event, ${jsStr(u)})" ondragend="voiceDragEnd()" onclick="event.stopPropagation()" class="drag-person">${avatarHtml(p.username, p, 'w-7 h-7 text-[11px]')}</span>`;
   }).join('');
   const extra = people.length > max ? `<span class="w-7 h-7 text-[11px] rounded-full bg-white/10 text-[#e6e8f5] font-semibold flex items-center justify-center">+${people.length - max}</span>` : '';
   return `<span class="facepile is-draggable">${shown}${extra}</span>`;
@@ -99,7 +101,7 @@ export function renderServers() {
     const hasLive = Object.values(state.voiceStatesMap).some(v => v.serverId === srv.id && v.isStreaming && canAccessVoice(srv, srv.channels?.find(c => c.id === v.channelId)));
     const photo = roomPhotoSrc(srv);
     return `
-      <button type="button" onclick="selectServer('${escapeHtml(srv.id)}')" title="${escapeHtml(srv.name)}${isPrivateServer(srv) ? ' (privada)' : ''}" aria-pressed="${active}" class="room-chip ${active ? 'is-active' : ''}">
+      <button type="button" onclick="selectServer(${jsStr(srv.id)})" title="${escapeHtml(srv.name)}${isPrivateServer(srv) ? ' (privada)' : ''}" aria-pressed="${active}" class="room-chip ${active ? 'is-active' : ''}">
         <span class="mini overflow-hidden">${photo ? `<img src="${photo}" alt="" class="w-full h-full object-cover" />` : serverGlyph(srv)}</span>
         <span class="truncate max-w-[130px]">${escapeHtml(srv.name)}</span>
         ${isPrivateServer(srv) ? `<span title="Sala privada" class="text-[#8f96b8] shrink-0">${ic('lock', 'w-3 h-3')}</span>` : ''}
@@ -151,7 +153,7 @@ export function renderChannels() {
           const isSelected = state.voiceViewMode === 'text' && ch.id === state.activeChannelId;
           return `
             <div class="group/ch relative">
-              <button type="button" onclick="selectTextChannel('${ch.id}')" class="convo ${isSelected ? 'is-active' : ''} ${canManage ? 'pr-10' : ''}">
+              <button type="button" onclick="selectTextChannel(${jsStr(ch.id)})" class="convo ${isSelected ? 'is-active' : ''} ${canManage ? 'pr-10' : ''}">
                 <span class="dot"></span>
                 <span class="truncate">${escapeHtml(ch.name)}</span>
               </button>
@@ -178,7 +180,7 @@ export function renderChannels() {
           else status = '<span class="text-[11px] font-medium text-[#6c7397]">Vazia</span>';
           return `
             <div class="group/ch relative">
-              <div role="button" tabindex="0" ${isAdmin ? `ondragover="voiceDragOver(event, '${vc.id}')" ondragleave="voiceDragLeave(event)" ondrop="voiceDrop(event, '${vc.id}')"` : ''} onclick="joinVoiceChannel('${vc.id}')" onkeydown="if(event.key==='Enter')joinVoiceChannel('${vc.id}')" class="roda ${isConnectedHere ? 'is-here' : ''} ${streamer && !isConnectedHere ? 'is-live' : ''}">
+              <div role="button" tabindex="0" ${isAdmin ? `ondragover="voiceDragOver(event, ${jsStr(vc.id)})" ondragleave="voiceDragLeave(event)" ondrop="voiceDrop(event, ${jsStr(vc.id)})"` : ''} onclick="joinVoiceChannel(${jsStr(vc.id)})" onkeydown="if(event.key==='Enter')joinVoiceChannel(${jsStr(vc.id)})" class="roda ${isConnectedHere ? 'is-here' : ''} ${streamer && !isConnectedHere ? 'is-live' : ''}">
                 <div class="flex items-center justify-between gap-2">
                   <span class="min-w-0 inline-flex items-center gap-1.5">
                     ${restricted ? `<span title="Só para alguns cargos" class="text-[#ffb84a] shrink-0">${ic('lock', 'w-3.5 h-3.5')}</span>` : ''}
@@ -188,7 +190,7 @@ export function renderChannels() {
                 </div>
                 <div class="mt-2.5 flex items-center justify-between gap-2 min-h-[28px] ${canManage ? 'pr-8' : ''}">
                   ${occupants.length ? (isAdmin ? draggablePile(occupants) : facepile(occupants)) : `<span class="text-xs text-[#6c7397]">${isConnectedHere ? '' : 'Toque para entrar'}</span>`}
-                  ${streamer ? `<button type="button" onclick="event.stopPropagation(); watchMemberStream('${streamer.username}')" class="h-7 px-2.5 rounded-full bg-[#ff5a6a] hover:bg-[#ec4757] text-white text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer transition">${ic('play', 'w-3 h-3')}Assistir</button>` : ''}
+                  ${streamer ? `<button type="button" onclick="event.stopPropagation(); watchMemberStream(${jsStr(streamer.username)})" class="h-7 px-2.5 rounded-full bg-[#ff5a6a] hover:bg-[#ec4757] text-white text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer transition">${ic('play', 'w-3 h-3')}Assistir</button>` : ''}
                 </div>
               </div>
               ${canManage ? editChannelBtn(vc.id, 'right-2.5 bottom-2.5', 'Configurar roda') : ''}
@@ -238,15 +240,17 @@ export function renderMessages() {
     const mine = normUser(msg.authorId) === me;
     const canDelete = Boolean(state.currentUser && (mine || isAdmin));
     const reactions = msg.reactions || {};
-    const reactionEntries = Object.entries(reactions).filter(([, users]) => users && users.length);
+    // Só emojis da lista do app: a chave vem do banco e não pode virar HTML
+    const reactionEntries = Object.entries(reactions).filter(([emoji, users]) => REACTION_EMOJIS.has(emoji) && Array.isArray(users) && users.length);
+    const image = isSafeChatImage(msg.image) ? msg.image : '';
 
     const actions = `
       <div class="msg-actions flex items-center gap-0.5 bg-[var(--bg)]/90 border border-white/[0.08] rounded-full p-0.5 shadow-lg shrink-0">
-        <button type="button" onclick="toggleReaction('${msg.id}', '👍')" title="Curtir" class="w-7 h-7 rounded-full hover:bg-white/[0.08] text-[13px] cursor-pointer">👍</button>
-        <button type="button" onclick="toggleReaction('${msg.id}', '😂')" title="Rir" class="w-7 h-7 rounded-full hover:bg-white/[0.08] text-[13px] cursor-pointer">😂</button>
-        <button type="button" onclick="toggleReaction('${msg.id}', '🔥')" title="Fogo" class="w-7 h-7 rounded-full hover:bg-white/[0.08] text-[13px] cursor-pointer">🔥</button>
-        <button type="button" onclick="startReply('${msg.id}')" title="Responder" aria-label="Responder" class="w-7 h-7 rounded-full flex items-center justify-center hover:bg-white/[0.08] text-[#b6bbd6] hover:text-white cursor-pointer">${ic('reply', 'w-3.5 h-3.5')}</button>
-        ${canDelete ? `<button type="button" onclick="deleteMessage('${msg.id}', event)" title="Apagar mensagem" aria-label="Apagar mensagem" class="w-7 h-7 rounded-full flex items-center justify-center hover:bg-[#ff5a6a]/15 text-[#ff5a6a] cursor-pointer">${ic('trash', 'w-3.5 h-3.5')}</button>` : ''}
+        <button type="button" onclick="toggleReaction(${jsStr(msg.id)}, '👍')" title="Curtir" class="w-7 h-7 rounded-full hover:bg-white/[0.08] text-[13px] cursor-pointer">👍</button>
+        <button type="button" onclick="toggleReaction(${jsStr(msg.id)}, '😂')" title="Rir" class="w-7 h-7 rounded-full hover:bg-white/[0.08] text-[13px] cursor-pointer">😂</button>
+        <button type="button" onclick="toggleReaction(${jsStr(msg.id)}, '🔥')" title="Fogo" class="w-7 h-7 rounded-full hover:bg-white/[0.08] text-[13px] cursor-pointer">🔥</button>
+        <button type="button" onclick="startReply(${jsStr(msg.id)})" title="Responder" aria-label="Responder" class="w-7 h-7 rounded-full flex items-center justify-center hover:bg-white/[0.08] text-[#b6bbd6] hover:text-white cursor-pointer">${ic('reply', 'w-3.5 h-3.5')}</button>
+        ${canDelete ? `<button type="button" onclick="deleteMessage(${jsStr(msg.id)}, event)" title="Apagar mensagem" aria-label="Apagar mensagem" class="w-7 h-7 rounded-full flex items-center justify-center hover:bg-[#ff5a6a]/15 text-[#ff5a6a] cursor-pointer">${ic('trash', 'w-3.5 h-3.5')}</button>` : ''}
       </div>`;
 
     const body = `
@@ -261,7 +265,7 @@ export function renderMessages() {
           ${msg.text ? formatMessageText(msg.text) : ''}
         </div>
       ` : ''}
-      ${msg.image ? `<img src="${msg.image}" alt="Imagem enviada" onclick="openImageLightbox('${msg.image}')" class="${msg.text ? 'mt-1' : ''} max-h-72 max-w-full rounded-[20px] cursor-zoom-in" />` : ''}
+      ${image ? `<img src="${image}" alt="Imagem enviada" onclick="openImageLightbox(this.src)" class="${msg.text ? 'mt-1' : ''} max-h-72 max-w-full rounded-[20px] cursor-zoom-in" />` : ''}
     `;
 
     return `
@@ -284,8 +288,8 @@ export function renderMessages() {
               ${reactionEntries.map(([emoji, users]) => {
                 const mineR = state.currentUser && users.includes(me);
                 return `
-                  <button type="button" onclick="toggleReaction('${msg.id}', '${emoji}')" class="flex items-center gap-1 h-7 px-2 rounded-full text-xs border cursor-pointer transition ${mineR ? 'bg-[#6f7dff]/20 border-[#6f7dff]/60 text-white' : 'bg-white/[0.04] border-white/[0.08] hover:border-white/20 text-[#b6bbd6]'}">
-                    <span>${emoji}</span>
+                  <button type="button" onclick="toggleReaction(${jsStr(msg.id)}, ${jsStr(emoji)})" class="flex items-center gap-1 h-7 px-2 rounded-full text-xs border cursor-pointer transition ${mineR ? 'bg-[#6f7dff]/20 border-[#6f7dff]/60 text-white' : 'bg-white/[0.04] border-white/[0.08] hover:border-white/20 text-[#b6bbd6]'}">
+                    <span>${escapeHtml(emoji)}</span>
                     <span class="font-mono text-[11px]">${users.length}</span>
                   </button>
                 `;
@@ -329,11 +333,11 @@ export function renderMembers() {
       ? (vState.isStreaming ? '<span class="text-[#ff5a6a]">Transmitindo tela</span>' : '<span class="text-[#2ec98a]">Numa roda de voz</span>')
       : `<span class="text-[#6c7397]">${statusText[u.status] || '@' + escapeHtml(u.username)}</span>`;
     return `
-      <div onclick="${vState?.isStreaming ? `watchMemberStream('${escapeHtml(uKey)}')` : ''}"
+      <div onclick="${vState?.isStreaming ? `watchMemberStream(${jsStr(uKey)})` : ''}"
         class="group/m flex items-center justify-between gap-2 pl-2.5 pr-1.5 py-2 rounded-2xl hover:bg-white/[0.05] ${u.status === 'offline' ? 'opacity-50 hover:opacity-100' : ''} ${vState?.isStreaming ? 'cursor-pointer' : ''}">
         <div class="flex items-center gap-3 min-w-0">
           <div class="relative shrink-0">
-            ${avatarHtml(uKey, u, `w-10 h-10 text-base ${isSpeaking ? 'speaking-ring' : ''}`, `data-speaking-avatar="${uKey}"`)}
+            ${avatarHtml(uKey, u, `w-10 h-10 text-base ${isSpeaking ? 'speaking-ring' : ''}`, `data-speaking-avatar="${escapeHtml(uKey)}"`)}
             <span style="background:${statusColors[u.status] || '#2ec98a'}" class="absolute bottom-0 right-0 w-3 h-3 rounded-full border-2 border-[var(--bg)]"></span>
           </div>
           <div class="min-w-0 leading-tight">
@@ -346,7 +350,7 @@ export function renderMembers() {
         </div>
         <div class="flex items-center gap-1 shrink-0">
           ${vState?.isStreaming ? '<span class="w-2 h-2 rounded-full bg-[#ff5a6a] live-dot"></span>' : ''}
-          <button type="button" onclick="openMemberMenu('${escapeHtml(uKey)}', event)" title="Opções de ${escapeHtml(u.name)}" aria-label="Opções de ${escapeHtml(u.name)}" aria-haspopup="menu" class="more-btn">${ic('more', 'w-[18px] h-[18px]')}</button>
+          <button type="button" onclick="openMemberMenu(${jsStr(uKey)}, event)" title="Opções de ${escapeHtml(u.name)}" aria-label="Opções de ${escapeHtml(u.name)}" aria-haspopup="menu" class="more-btn">${ic('more', 'w-[18px] h-[18px]')}</button>
         </div>
       </div>
     `;
@@ -462,19 +466,19 @@ export function renderVoiceStage() {
     const role = getMemberRole(occKey);
     const size = isCompact ? 'w-14 h-14 text-xl' : 'w-24 h-24 text-4xl';
     return `
-      <div data-speaking-card="${occKey}" class="seat ${isSpeaking ? 'speaking-card' : ''}">
+      <div data-speaking-card="${escapeHtml(occKey)}" class="seat ${isSpeaking ? 'speaking-card' : ''}">
         <div class="relative">
-          ${avatarHtml(occKey, occ, `${size} seat-ring ${isSpeaking ? 'speaking-ring' : ''}`, `data-speaking-avatar="${occKey}"`)}
+          ${avatarHtml(occKey, occ, `${size} seat-ring ${isSpeaking ? 'speaking-ring' : ''}`, `data-speaking-avatar="${escapeHtml(occKey)}"`)}
           ${occ.isMuted ? `<span title="Microfone desligado" class="absolute bottom-0 right-0 w-7 h-7 rounded-full bg-[#ff5a6a] text-white flex items-center justify-center border-[3px] border-[var(--bg)]">${ic('mic-off', 'w-3.5 h-3.5')}</span>` : ''}
           ${silencedByMe ? `<span title="Você silenciou esta pessoa" class="absolute bottom-0 left-0 w-7 h-7 rounded-full bg-[#2a3156] text-[#b6bbd6] flex items-center justify-center border-[3px] border-[var(--bg)]">${ic('volume-off', 'w-3.5 h-3.5')}</span>` : ''}
         </div>
         <div class="flex items-center justify-center gap-0.5 max-w-full pl-2">
           <span class="seat-name text-sm font-semibold text-white truncate">${escapeHtml(occ.name)}${isMe ? ' <span class="text-[#6c7397] font-normal">(você)</span>' : ''}</span>
-          <button type="button" onclick="openMemberMenu('${escapeHtml(occKey)}', event)" title="Opções de ${escapeHtml(occ.name)}" aria-label="Opções de ${escapeHtml(occ.name)}" aria-haspopup="menu" class="more-btn !w-7 !h-7">${ic('more', 'w-4 h-4')}</button>
+          <button type="button" onclick="openMemberMenu(${jsStr(occKey)}, event)" title="Opções de ${escapeHtml(occ.name)}" aria-label="Opções de ${escapeHtml(occ.name)}" aria-haspopup="menu" class="more-btn !w-7 !h-7">${ic('more', 'w-4 h-4')}</button>
         </div>
         ${role ? `<span class="-mt-2 inline-flex items-center gap-1.5 text-[11px] font-semibold" style="color:${safeRoleColor(role.color)}"><span class="role-dot" style="--role:${safeRoleColor(role.color)}"></span>${escapeHtml(role.name)}</span>` : ''}
         ${occ.isStreaming ? `
-          <button type="button" onclick="watchMemberStream('${escapeHtml(occKey)}')" class="flex items-center gap-1.5 bg-[#ff5a6a] hover:bg-[#ec4757] text-white text-[11px] font-semibold h-7 px-3 rounded-full cursor-pointer transition">
+          <button type="button" onclick="watchMemberStream(${jsStr(occKey)})" class="flex items-center gap-1.5 bg-[#ff5a6a] hover:bg-[#ec4757] text-white text-[11px] font-semibold h-7 px-3 rounded-full cursor-pointer transition">
             ${state.watchingStreamId === occKey ? '<span class="w-1.5 h-1.5 rounded-full bg-white live-dot"></span><span>Assistindo</span>' : `${ic('play', 'w-3 h-3')}<span>Assistir</span>`}
           </button>
         ` : ''}
@@ -560,21 +564,18 @@ export const handleSendMessage = async (e) => {
 };
 
 export const toggleReaction = async (msgId, emoji) => {
-  if (!state.currentUser) return;
+  if (!state.currentUser || !REACTION_EMOJIS.has(emoji)) return;
   const me = normUser(state.currentUser.username);
   const msg = state.messagesList.find(m => m.id === msgId);
   if (!msg) return;
-  const reactions = { ...(msg.reactions || {}) };
-  const list = [...(reactions[emoji] || [])];
-  const idx = list.indexOf(me);
-  if (idx >= 0) list.splice(idx, 1);
-  else list.push(me);
-  reactions[emoji] = list;
+  const current = Array.isArray(msg.reactions?.[emoji]) ? msg.reactions[emoji] : [];
+  const removing = current.includes(me);
 
   if (state.isCloudReady) {
-    await updateDoc(docPath('messages', msgId), { reactions });
+    // Mexe só na lista deste emoji, sem regravar o mapa inteiro
+    await updateDoc(docPath('messages', msgId), new FieldPath('reactions', emoji), removing ? arrayRemove(me) : arrayUnion(me));
   } else {
-    msg.reactions = reactions;
+    msg.reactions = { ...(msg.reactions || {}), [emoji]: removing ? current.filter(u => u !== me) : [...current, me] };
     renderMessages();
   }
 };

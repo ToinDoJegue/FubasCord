@@ -4,7 +4,7 @@
 // =========================================================================
 import { state } from './state.js';
 import {
-  normUser, isCurrentUserAdmin, escapeHtml, showToast, ic, avatarHtml, imageFileToAvatarDataUrl,
+  normUser, isCurrentUserAdmin, escapeHtml, jsStr, showToast, ic, avatarHtml, imageFileToAvatarDataUrl,
   isPrivateServer, canManageServer, visibleServers, voiceAllowedRoles, roomPhotoSrc
 } from './utils.js';
 import { docPath, setDoc, updateDoc, deleteDoc } from './firebase.js';
@@ -86,7 +86,7 @@ export const openCreateServerModal = () => {
             : `Cada pessoa pode ter uma sala privada. A sua é <strong class="text-white">${escapeHtml(owned.name)}</strong>. Para criar outra, apague essa nas configurações dela.`}</p>
         </div>
         <div class="flex justify-end gap-2">
-          ${owned && !locked ? `<button type="button" onclick="closeModal(); selectServer('${escapeHtml(owned.id)}')" class="btn btn-soft h-10 px-4 text-sm">Abrir minha sala</button>` : ''}
+          ${owned && !locked ? `<button type="button" onclick="closeModal(); selectServer(${jsStr(owned.id)})" class="btn btn-soft h-10 px-4 text-sm">Abrir minha sala</button>` : ''}
           <button type="button" onclick="closeModal()" class="btn btn-primary h-10 px-4 text-sm">Entendi</button>
         </div>
       </div>
@@ -228,7 +228,7 @@ export const openServerSettingsModal = () => {
         ${ch.type === 'text' ? `<input data-ch-topic="${escapeHtml(ch.id)}" type="text" maxlength="80" value="${escapeHtml(ch.topic || '')}" placeholder="Descrição (opcional)" aria-label="Descrição" class="field !h-9 !text-xs" />` : ''}
         ${ch.type === 'voice' && allowed.length ? `<p class="text-[11px] text-[#ffb84a] inline-flex items-center gap-1 px-1">${ic('lock', 'w-3 h-3')}Só para: ${escapeHtml(allowed.map(id => roles.find(r => r.id === id)?.name).filter(Boolean).join(', ') || 'cargos apagados')}</p>` : ''}
       </div>
-      ${ch.type === 'voice' ? `<button type="button" onclick="openEditChannelModal('${escapeHtml(ch.id)}', event)" title="Quem pode entrar" aria-label="Quem pode entrar em ${escapeHtml(ch.name)}" class="icon-btn shrink-0 mt-0.5">${ic('lock', 'w-4 h-4')}</button>` : ''}
+      ${ch.type === 'voice' ? `<button type="button" onclick="openEditChannelModal(${jsStr(ch.id)}, event)" title="Quem pode entrar" aria-label="Quem pode entrar em ${escapeHtml(ch.name)}" class="icon-btn shrink-0 mt-0.5">${ic('lock', 'w-4 h-4')}</button>` : ''}
     </div>`;
   };
 
@@ -424,7 +424,7 @@ export const confirmDeleteRoom = () => {
       </div>
       <div class="flex justify-end gap-2">
         <button type="button" onclick="openServerSettingsModal()" class="btn btn-soft h-10 px-4 text-sm">Voltar</button>
-        <button type="button" onclick="deleteRoom('${escapeHtml(srv.id)}')" class="btn btn-danger h-10 px-4 text-sm">Apagar sala</button>
+        <button type="button" onclick="deleteRoom(${jsStr(srv.id)})" class="btn btn-danger h-10 px-4 text-sm">Apagar sala</button>
       </div>
     </div>
   `);
@@ -472,7 +472,7 @@ export const openEditChannelModal = (chId, e) => {
   const restricted = allowed.size > 0;
 
   openModal(`
-    <form onsubmit="handleSaveChannelEdit(event, '${escapeHtml(ch.id)}')" class="p-6 space-y-5">
+    <form onsubmit="handleSaveChannelEdit(event, ${jsStr(ch.id)})" class="p-6 space-y-5">
       <div class="flex items-start justify-between gap-3">
         <h3 class="text-lg font-bold text-white">${isVoice ? 'Configurar roda de voz' : 'Editar conversa'}</h3>
         ${closeBtn}

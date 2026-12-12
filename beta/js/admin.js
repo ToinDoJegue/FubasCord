@@ -2,7 +2,7 @@
 // CONTROLES EXCLUSIVOS DE ADMINISTRADOR
 // =========================================================================
 import { state } from './state.js';
-import { normUser, isCurrentUserAdmin, showToast, escapeHtml, applyRegistrationLockUI, ic } from './utils.js';
+import { normUser, isCurrentUserAdmin, showToast, escapeHtml, jsStr, applyRegistrationLockUI, ic } from './utils.js';
 import { docPath, setDoc, updateDoc, deleteDoc, rebuildActiveVoiceStates } from './firebase.js';
 import { destroyPeerEntry } from './webrtc.js';
 import { checkHostsHealth } from './network.js';
@@ -91,7 +91,7 @@ export const adminDeleteUserProfile = (rawTargetUsername, e) => {
       <p class="text-xs text-[#e6e8f5]">Tem certeza que deseja excluir permanentemente o perfil de <strong>${escapeHtml(targetUser.name)}</strong> (@${escapeHtml(target)})?</p>
       <div class="flex justify-end gap-2">
         <button type="button" onclick="closeModal()" class="px-3 py-2 rounded bg-[#1d2340] hover:bg-[#2f3760] text-white text-xs font-semibold cursor-pointer">Cancelar</button>
-        <button type="button" onclick="confirmAdminDeleteUser('${target}')" class="px-4 py-2 rounded bg-[#ff5a6a] hover:bg-[#ec4757] text-white text-xs font-semibold cursor-pointer">Excluir Conta</button>
+        <button type="button" onclick="confirmAdminDeleteUser(${jsStr(target)})" class="px-4 py-2 rounded bg-[#ff5a6a] hover:bg-[#ec4757] text-white text-xs font-semibold cursor-pointer">Excluir Conta</button>
       </div>
     </div>
   `);

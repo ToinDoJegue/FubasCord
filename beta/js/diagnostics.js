@@ -3,7 +3,7 @@
 // =========================================================================
 import { RTC_CONFIG } from './config.js';
 import { state } from './state.js';
-import { normUser, logNetEvent, copyTextSafe, formatBytesCompact, showToast, escapeHtml, ic, avatarHtml } from './utils.js';
+import { normUser, logNetEvent, copyTextSafe, formatBytesCompact, showToast, escapeHtml, jsStr, ic, avatarHtml } from './utils.js';
 import { docPath, getDoc } from './firebase.js';
 import { getPeerVolume } from './audio.js';
 import { destroyPeerEntry, ensurePeerEntry } from './webrtc.js';
@@ -332,7 +332,7 @@ export const refreshPeerReportView = async () => {
             </div>
             <div class="flex items-center gap-2 shrink-0">
               <span class="text-[11px] font-mono font-bold ${stateColor}">${p.connectionState} / ${p.iceConnectionState}</span>
-              <button type="button" onclick="reconnectSinglePeer('${p.username}')" class="px-2.5 py-1 rounded bg-[#6f7dff] hover:bg-[#5b69f0] text-white text-[10px] font-semibold cursor-pointer transition">Reconectar</button>
+              <button type="button" onclick="reconnectSinglePeer(${jsStr(p.username)})" class="px-2.5 py-1 rounded bg-[#6f7dff] hover:bg-[#5b69f0] text-white text-[10px] font-semibold cursor-pointer transition">Reconectar</button>
             </div>
           </div>
 

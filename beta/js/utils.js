@@ -165,15 +165,31 @@ export function getSavedTheme() {
 }
 
 export function escapeHtml(str) {
-  return String(str || '').replace(/[&<>"']/g, m => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[m]));
+  return String(str ?? '').replace(/[&<>"']/g, m => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[m]));
 }
+
+// Texto para virar argumento JS dentro de onclick="f(...)": gera "texto" com aspas e escapes,
+// e depois escapa para HTML. Use SEM aspas em volta: onclick="f(${jsStr(x)})".
+// (escapeHtml sozinho não basta: o navegador desfaz &#39; antes de rodar o JS.)
+export function jsStr(s) {
+  return escapeHtml(JSON.stringify(String(s ?? '')));
+}
+
+// Mesmo critério para @usuário no cadastro, no login e na sessão salva
+export function sanitizeUsername(u) {
+  return normUser(u).replace(/[^a-z0-9._-]/g, '');
+}
+
+// Imagem enviada no chat: só data URL de imagem (o envio sempre gera JPEG)
+export const isSafeChatImage = (p) => typeof p === 'string' && /^data:image\/(jpeg|png|webp|gif);base64,[a-z0-9+/=]+$/i.test(p);
 
 export function formatMessageText(raw) {
   let safe = escapeHtml(raw);
   safe = safe.replace(/`([^`]+)`/g, '<code class="bg-[#0f1326] px-1.5 py-0.5 rounded text-xs font-mono text-[#ff78c4]">$1</code>');
   safe = safe.replace(/\*\*([^*]+)\*\*/g, '<strong class="text-white font-semibold">$1</strong>');
   safe = safe.replace(/\*([^*]+)\*/g, '<em class="italic">$1</em>');
-  safe = safe.replace(/(https?:\/\/[^\s<]+)/g, '<a href="$1" target="_blank" rel="noopener noreferrer" class="text-[#5cc6ff] hover:underline">$1</a>');
+  // Pontuação no fim ("veja https://x.com.") fica fora do link
+  safe = safe.replace(/(https?:\/\/[^\s<]+?)([.,!?:)\]]*)(?=\s|<|$)/g, '<a href="$1" target="_blank" rel="noopener noreferrer" class="text-[#5cc6ff] hover:underline">$1</a>$2');
   return safe;
 }
 

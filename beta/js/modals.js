@@ -3,7 +3,7 @@
 // =========================================================================
 import { AVATAR_COLORS } from './config.js';
 import { state } from './state.js';
-import { normUser, isCurrentUserAdmin, escapeHtml, showToast, ic, avatarHtml, paintAvatarEl, imageFileToAvatarDataUrl, THEMES, applyTheme, canManageServer } from './utils.js';
+import { normUser, isCurrentUserAdmin, escapeHtml, jsStr, showToast, ic, avatarHtml, paintAvatarEl, imageFileToAvatarDataUrl, THEMES, applyTheme, canManageServer, isSafeChatImage } from './utils.js';
 import { docPath, setDoc, updateDoc } from './firebase.js';
 import { loadUserAudioPrefs } from './audio.js';
 import { isAutoLoginEnabled } from './auth.js';
@@ -107,9 +107,9 @@ export const openNetworkModal = () => {
                     </div>
                   </div>
                   <div class="flex items-center gap-1 shrink-0">
-                    ${!isMe ? `<button type="button" onclick="adminTogglePromoteUser('${u.username}', event)" class="px-2 py-1 rounded ${u.isAdmin ? 'bg-[#6f7dff]/25 hover:bg-[#6f7dff] text-[#a9b2ff] hover:text-white' : 'bg-[#2ec98a]/20 hover:bg-[#2ec98a] text-[#2ec98a] hover:text-white'} text-[10px] font-bold cursor-pointer transition">${u.isAdmin ? 'Tirar Admin' : 'Promover'}</button>` : ''}
-                    ${!isMe && inVoice ? `<button type="button" onclick="adminKickFromVoice('${u.username}', event)" class="px-2 py-1 rounded bg-[#ffb84a]/20 hover:bg-[#ffb84a] text-[#ffb84a] hover:text-black text-[10px] font-bold cursor-pointer transition">Desconectar</button>` : ''}
-                    ${!isMe && !u.isAdmin ? `<button type="button" onclick="adminDeleteUserProfile('${u.username}', event)" class="px-2 py-1 rounded bg-[#ff5a6a]/20 hover:bg-[#ff5a6a] text-[#ff5a6a] hover:text-white text-[10px] font-bold cursor-pointer transition">Excluir</button>` : ''}
+                    ${!isMe ? `<button type="button" onclick="adminTogglePromoteUser(${jsStr(u.username)}, event)" class="px-2 py-1 rounded ${u.isAdmin ? 'bg-[#6f7dff]/25 hover:bg-[#6f7dff] text-[#a9b2ff] hover:text-white' : 'bg-[#2ec98a]/20 hover:bg-[#2ec98a] text-[#2ec98a] hover:text-white'} text-[10px] font-bold cursor-pointer transition">${u.isAdmin ? 'Tirar Admin' : 'Promover'}</button>` : ''}
+                    ${!isMe && inVoice ? `<button type="button" onclick="adminKickFromVoice(${jsStr(u.username)}, event)" class="px-2 py-1 rounded bg-[#ffb84a]/20 hover:bg-[#ffb84a] text-[#ffb84a] hover:text-black text-[10px] font-bold cursor-pointer transition">Desconectar</button>` : ''}
+                    ${!isMe && !u.isAdmin ? `<button type="button" onclick="adminDeleteUserProfile(${jsStr(u.username)}, event)" class="px-2 py-1 rounded bg-[#ff5a6a]/20 hover:bg-[#ff5a6a] text-[#ff5a6a] hover:text-white text-[10px] font-bold cursor-pointer transition">Excluir</button>` : ''}
                   </div>
                 </div>
               `;
@@ -230,7 +230,7 @@ export const openProfileModal = (activeTab = 'profile') => {
   if (isProfileTab) {
     state.profileDraft = { photo: state.currentUser.photo || '', color: state.currentUser.color || '#6f7dff' };
   }
-  const tabBtn = (id, label) => `<button type="button" onclick="openProfileModal('${id}')" class="py-2 text-xs font-semibold rounded-full transition cursor-pointer ${activeTab === id || (id === 'profile' && isProfileTab) ? 'bg-[#6f7dff] text-white' : 'text-[#b6bbd6] hover:text-white'}">${label}</button>`;
+  const tabBtn = (id, label) => `<button type="button" onclick="openProfileModal(${jsStr(id)})" class="py-2 text-xs font-semibold rounded-full transition cursor-pointer ${activeTab === id || (id === 'profile' && isProfileTab) ? 'bg-[#6f7dff] text-white' : 'text-[#b6bbd6] hover:text-white'}">${label}</button>`;
   const currentTheme = document.body.dataset.theme || THEMES[0].id;
 
   openModal(`
@@ -254,7 +254,7 @@ export const openProfileModal = (activeTab = 'profile') => {
           <p class="text-xs text-[#8f96b8]">Escolha o fundo do FubasCord. Vale só para você e acompanha sua conta.</p>
           <div class="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
             ${THEMES.map(t => `
-              <button type="button" onclick="selectTheme('${t.id}')" aria-pressed="${t.id === currentTheme}" class="group text-left rounded-2xl p-1.5 border transition cursor-pointer ${t.id === currentTheme ? 'border-[#6f7dff] bg-[#6f7dff]/10' : 'border-[#1f2542] hover:border-[#2f3760]'}">
+              <button type="button" onclick="selectTheme(${jsStr(t.id)})" aria-pressed="${t.id === currentTheme}" class="group text-left rounded-2xl p-1.5 border transition cursor-pointer ${t.id === currentTheme ? 'border-[#6f7dff] bg-[#6f7dff]/10' : 'border-[#1f2542] hover:border-[#2f3760]'}">
                 <span class="block h-16 rounded-xl relative overflow-hidden" style="background: radial-gradient(120% 90% at 0% 0%, ${t.a}55, transparent 60%), radial-gradient(100% 80% at 100% 100%, ${t.b}40, transparent 60%), ${t.bg}">
                   <span class="absolute left-2 top-2 bottom-2 w-3 rounded-md bg-white/10"></span>
                   <span class="absolute left-6 right-2 top-2 bottom-2 rounded-md bg-white/[0.06]"></span>
@@ -422,7 +422,7 @@ export const refreshProfileAvatarPreview = () => {
   const picker = document.getElementById('prof-color-picker');
   if (picker) {
     picker.innerHTML = AVATAR_COLORS.map(c => `
-      <button type="button" onclick="selectProfileColor('${c}')" style="background:${c}" aria-label="Cor ${c}" class="w-6 h-6 rounded-full cursor-pointer transition ${draft.color === c ? 'ring-2 ring-offset-2 ring-offset-[#0f1326] ring-white' : 'opacity-60 hover:opacity-100'}"></button>
+      <button type="button" onclick="selectProfileColor(${jsStr(c)})" style="background:${c}" aria-label="Cor ${c}" class="w-6 h-6 rounded-full cursor-pointer transition ${draft.color === c ? 'ring-2 ring-offset-2 ring-offset-[#0f1326] ring-white' : 'opacity-60 hover:opacity-100'}"></button>
     `).join('');
   }
 };
@@ -504,7 +504,7 @@ export const handleSaveProfile = async (e) => {
 
 export const openCreateChannelModal = (type) => {
   openModal(`
-    <form onsubmit="handleCreateChannel(event, '${type}')" class="p-5 space-y-4">
+    <form onsubmit="handleCreateChannel(event, ${jsStr(type)})" class="p-5 space-y-4">
       <div class="flex items-center justify-between">
         <h3 class="text-lg font-bold text-white">Criar ${type === 'voice' ? 'roda de voz' : 'conversa'}</h3>
         <button type="button" onclick="closeModal()" class="text-[#8f96b8] hover:text-white cursor-pointer" aria-label="Fechar">${ic('x', 'w-5 h-5')}</button>
@@ -546,6 +546,7 @@ export const handleCreateChannel = async (e, type) => {
 };
 
 export const openImageLightbox = (src) => {
+  if (!isSafeChatImage(src)) return;
   openModal(`
     <div class="bg-black p-2 flex flex-col items-center">
       <img src="${src}" class="max-h-[80vh] max-w-full rounded" />
