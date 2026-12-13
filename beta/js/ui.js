@@ -154,7 +154,7 @@ export function renderChannels() {
           return `
             <div class="group/ch relative">
               <button type="button" onclick="selectTextChannel(${jsStr(ch.id)})" class="convo ${isSelected ? 'is-active' : ''} ${canManage ? 'pr-10' : ''}">
-                <span class="dot"></span>
+                ${ch.kind === 'music' ? ic('music', 'w-3.5 h-3.5 shrink-0 opacity-70') : '<span class="dot"></span>'}
                 <span class="truncate">${escapeHtml(ch.name)}</span>
               </button>
               ${canManage ? editChannelBtn(ch.id) : ''}
@@ -387,6 +387,7 @@ export function renderMembers() {
 }
 
 export function renderVoiceStage() {
+  window.syncMusicSubscription?.();
   const textView = document.getElementById('text-channel-view');
   const stageView = document.getElementById('voice-stage-view');
 
@@ -561,6 +562,10 @@ export const handleSendMessage = async (e) => {
     state.messagesList.push({ id: 'local-' + Date.now(), ...payload });
     renderMessages();
   }
+
+  // No canal de pedidos, os links entram na fila da roda de voz em que a pessoa está
+  const activeCh = state.serversMap[state.activeServerId]?.channels?.find(c => c.id === payload.channelId);
+  if (activeCh?.kind === 'music' && text) window.addMusicFromText(text);
 };
 
 export const toggleReaction = async (msgId, emoji) => {

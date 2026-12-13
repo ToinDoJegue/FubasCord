@@ -5,7 +5,7 @@ import { initializeApp } from 'https://www.gstatic.com/firebasejs/11.6.1/firebas
 import { getAuth, signInAnonymously, signInWithCustomToken, onAuthStateChanged } from 'https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js';
 import {
   getFirestore, collection, doc, setDoc, getDoc, getDocs, updateDoc, deleteDoc, onSnapshot, addDoc,
-  query, limit, arrayUnion, arrayRemove, FieldPath
+  query, limit, arrayUnion, arrayRemove, FieldPath, runTransaction
 } from 'https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js';
 
 import { APP_ID, firebaseConfig, DEFAULT_INVITE_CODE } from './config.js';
@@ -55,7 +55,7 @@ import { startNetworkMonitor, checkHostsHealth } from './network.js';
 import { syncWebRTCPeers, handleIncomingSignal, stopScreenShare, closeAllWebRTC } from './webrtc.js';
 import { renderMeBar, renderServers, renderChannels, renderMessages, renderMembers, renderVoiceStage, updateLiveJumpBanner } from './ui.js';
 
-export { setDoc, getDoc, getDocs, updateDoc, deleteDoc, addDoc, query, limit, arrayUnion, arrayRemove, FieldPath };
+export { setDoc, getDoc, getDocs, updateDoc, deleteDoc, addDoc, query, limit, arrayUnion, arrayRemove, FieldPath, onSnapshot, runTransaction };
 
 export const colPath = (colName) => collection(state.db, 'artifacts', APP_ID, 'public', 'data', colName);
 export const docPath = (colName, id) => doc(state.db, 'artifacts', APP_ID, 'public', 'data', colName, id);
@@ -91,6 +91,7 @@ export function startPresenceHeartbeat() {
     const now = Date.now();
 
     updateDoc(docPath('users', me), { status: state.currentUser.status || 'online', lastSeen: now }).catch(() => {});
+    window.ensureMusicChannels?.();
 
     if (state.connectedVoiceChannelId && !state.isJoiningVoice) {
       setDoc(docPath('voiceStates', me), {
@@ -275,6 +276,7 @@ export function startRealtimeListeners() {
     renderServers();
     renderChannels();
     loadChunkedRoomPhotos();
+    window.ensureMusicChannels?.();
   });
 
   onSnapshot(colPath('messages'), (snap) => {
@@ -374,6 +376,7 @@ export function startRealtimeListeners() {
   const cleanupOnLeave = () => {
     if (state.currentUser && state.isCloudReady) {
       const me = normUser(state.currentUser.username);
+      if (state.connectedVoiceChannelId) window.clearMusicIfAlone?.(state.voiceStatesMap[me]?.serverId || state.activeServerId, state.connectedVoiceChannelId);
       updateDoc(docPath('users', me), { status: 'offline' }).catch(() => {});
       deleteDoc(docPath('voiceStates', me)).catch(() => {});
     }

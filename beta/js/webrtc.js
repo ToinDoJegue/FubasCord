@@ -348,6 +348,10 @@ export const joinVoiceChannel = async (channelId, { movedByAdmin = false } = {})
 
   const me = normUser(state.currentUser.username);
   const wasConnected = state.connectedVoiceChannelId === channelId;
+  // Música: a roda que deixei fica sem fila se ninguém mais estiver lá; a nova, se eu chegar sozinho
+  const prevChannel = state.connectedVoiceChannelId;
+  if (prevChannel && prevChannel !== channelId) window.clearMusicIfAlone?.(state.voiceStatesMap[me]?.serverId || state.activeServerId, prevChannel);
+  if (!wasConnected) window.clearMusicIfAlone?.(state.activeServerId, channelId);
   state.isJoiningVoice = true;
   state.connectedVoiceChannelId = channelId;
   state.connectedVoiceServerId = state.activeServerId;
@@ -401,6 +405,10 @@ export const joinVoiceChannel = async (channelId, { movedByAdmin = false } = {})
 
 export const disconnectVoice = async () => {
   logNetEvent('VOICE', `Saindo do canal de voz (${state.connectedVoiceChannelId || 'nenhum'})`);
+  if (state.currentUser && state.connectedVoiceChannelId) {
+    const myServer = state.voiceStatesMap[normUser(state.currentUser.username)]?.serverId || state.activeServerId;
+    window.clearMusicIfAlone?.(myServer, state.connectedVoiceChannelId);
+  }
   if (state.isSharingScreen) await stopScreenShare(true);
   closeAllWebRTC();
   if (state.currentUser) {
@@ -694,6 +702,7 @@ export const toggleMute = async () => {
 export const toggleDeafen = async () => {
   state.isDeafened = !state.isDeafened;
   if (state.isDeafened) state.isMuted = true;
+  window.refreshMusicAudio?.();
   if (state.rawMicStream) {
     state.rawMicStream.getAudioTracks().forEach(t => { t.enabled = !state.isMuted; });
   }

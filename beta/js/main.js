@@ -46,6 +46,10 @@ import {
   openServerSettingsModal, handleSaveServerSettings, refreshRoomPhotoPreview, handleRoomPhotoSelected, removeRoomPhoto,
   confirmDeleteRoom, deleteRoom, openEditChannelModal, handleSaveChannelEdit, toggleVoiceAccessRoles
 } from './rooms.js';
+import {
+  ensureMusicChannels, openMusicSettingsModal, saveMusicSettings, addMusicFromText, skipMusic, removeQueuedMusic, clearMusicQueue,
+  clearMusicIfAlone, setMusicVolume, toggleMusicMute, syncMusicSubscription, handleMusicLinkSubmit, refreshMusicAudio
+} from './music.js';
 import { openMemberMenu, closeMemberMenu, toggleMemberAdmin, assignMemberRole, openRolesModal, pickRoleColor, handleCreateRole, deleteRole, refreshVoiceSeats, voiceDragStart, voiceDragEnd, voiceDragOver, voiceDragLeave, voiceDrop } from './members.js';
 
 // Aplica o tema salvo neste aparelho antes de qualquer coisa aparecer
@@ -53,6 +57,8 @@ applyTheme(getSavedTheme());
 startAuthScene();
 
 Object.assign(window, {
+  ensureMusicChannels, openMusicSettingsModal, saveMusicSettings, addMusicFromText, skipMusic, removeQueuedMusic, clearMusicQueue,
+  clearMusicIfAlone, setMusicVolume, toggleMusicMute, syncMusicSubscription, handleMusicLinkSubmit, refreshMusicAudio,
   toggleRoomCreationLock, refreshRoomPhotoPreview, handleRoomPhotoSelected, removeRoomPhoto, confirmDeleteRoom, deleteRoom, toggleVoiceAccessRoles,
   openMemberMenu, closeMemberMenu, toggleMemberAdmin, assignMemberRole, openRolesModal, pickRoleColor, handleCreateRole, deleteRole, refreshVoiceSeats,
   voiceDragStart, voiceDragEnd, voiceDragOver, voiceDragLeave, voiceDrop,
