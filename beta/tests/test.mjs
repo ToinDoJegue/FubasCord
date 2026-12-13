@@ -22,7 +22,7 @@ const intervals = [];
 globalThis.setInterval = (fn) => { intervals.push(fn); return intervals.length; };
 globalThis.clearInterval = () => {};
 
-const M = (f) => import(`${BETA}/js/${f}`);
+const M = (f) => import(new URL(`../js/${f}`, import.meta.url).href);
 const { state } = await M('state.js');
 const U = await M('utils.js');
 const UI = await M('ui.js');

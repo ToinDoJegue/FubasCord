@@ -28,3 +28,8 @@ export const getDocs = async (ref) => {
 export const arrayUnion = (...v) => ({ __op: 'arrayUnion', v });
 export const arrayRemove = (...v) => ({ __op: 'arrayRemove', v });
 export class FieldPath { constructor(...p) { this.segments = p; } }
+export const runTransaction = async (_db, fn) => fn({
+  get: async (ref) => { const d = globalThis.__docs[ref.path]; return { exists: () => Boolean(d), data: () => d }; },
+  set: (ref, data) => { globalThis.__writes.push({ op: 'tx.set', path: ref?.path, data }); },
+  delete: (ref) => { globalThis.__writes.push({ op: 'tx.delete', path: ref?.path }); }
+});
