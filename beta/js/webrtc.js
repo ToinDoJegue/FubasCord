@@ -3,7 +3,8 @@
 // =========================================================================
 import { RTC_CONFIG } from './config.js';
 import { state } from './state.js';
-import { normUser, logNetEvent, playTone, showToast, canAccessVoice, canSeeServer } from './utils.js';
+import { normUser, logNetEvent, playTone, showToast, canAccessVoice, canSeeServer, inCinemaChannel } from './utils.js';
+import { preferStereoOpus } from './cinemaSync.js';
 import { colPath, docPath, setDoc, updateDoc, deleteDoc, addDoc, rebuildActiveVoiceStates } from './firebase.js';
 import {
   buildProcessedMicStream, teardownMicPipeline,
@@ -140,6 +141,10 @@ export function ensurePeerEntry(rawPeerUsername) {
     logNetEvent('TRACK', `Recebido ${track.kind} (${isScreen ? 'tela' : 'voz'}) de @${peerUsername} [state=${track.readyState}, muted=${track.muted}]`);
 
     if (isScreen) {
+      // Telão: filme não precisa de latência baixa. Um buffer de ~0,4 s evita travadas e quadros pulados.
+      if (inCinemaChannel()) {
+        try { event.receiver.jitterBufferTarget = 400; } catch (e) {}
+      }
       const targetScreen = state.remoteStreams[peerUsername].screen;
       targetScreen.getTracks().filter(t => t.kind === track.kind && t.id !== track.id).forEach(old => targetScreen.removeTrack(old));
       if (!targetScreen.getTracks().some(t => t.id === track.id)) {
@@ -218,9 +223,10 @@ export async function handleIncomingSignal(signalId, sig) {
 
   try {
     if (sig.type === 'description' || sig.type === 'offer' || sig.type === 'answer') {
-      const description = sig.description
-        ? new RTCSessionDescription(JSON.parse(sig.description))
-        : new RTCSessionDescription({ type: sig.type, sdp: sig.sdp });
+      const rawDesc = sig.description ? JSON.parse(sig.description) : { type: sig.type, sdp: sig.sdp };
+      // Telão: pede áudio Opus estéreo e com bitrate de filme (o padrão é mono, pensado para voz)
+      if (inCinemaChannel() && rawDesc?.sdp) rawDesc.sdp = preferStereoOpus(rawDesc.sdp);
+      const description = new RTCSessionDescription(rawDesc);
 
       const offerCollision = description.type === 'offer' && (entry.makingOffer || pc.signalingState !== 'stable');
       entry.ignoreOffer = !polite && offerCollision;
@@ -551,14 +557,16 @@ export async function startScreenShare() {
     await window.joinVoiceChannel(firstVoice.id);
   }
 
+  const cinema = inCinemaChannel();
   const capRes = state.streamQuality.res === '720' ? 720 : 1080;
   const capWidth = capRes === 720 ? 1280 : 1920;
-  const capFps = state.streamQuality.fps === '30' ? 30 : 60;
+  // Filme é 24 fps: no telão 30 fps bastam e sobra banda para a nitidez
+  const capFps = cinema || state.streamQuality.fps === '30' ? 30 : 60;
 
   try {
     state.localScreenStream = await navigator.mediaDevices.getDisplayMedia({
       video: {
-        cursor: 'always',
+        cursor: cinema ? 'never' : 'always',
         width: { ideal: capWidth, max: capWidth },
         height: { ideal: capRes, max: capRes },
         frameRate: { ideal: capFps, max: capFps }
@@ -570,7 +578,8 @@ export async function startScreenShare() {
         suppressLocalAudioPlayback: false
       },
       systemAudio: 'include',
-      selfBrowserSurface: 'exclude'
+      selfBrowserSurface: 'exclude',
+      ...(cinema ? { preferCurrentTab: false, surfaceSwitching: 'include' } : {})
     });
   } catch (err) {
     logNetEvent('SCREEN', `Compartilhamento cancelado/erro: ${err.message}`);
@@ -588,6 +597,7 @@ export async function startScreenShare() {
   const audioTrack = state.localScreenStream.getAudioTracks()[0] || null;
   if (videoTrack) {
     try { videoTrack.contentHint = 'motion'; } catch (e) {}
+    if (cinema && audioTrack) { try { audioTrack.contentHint = 'music'; } catch (e) {} }
     videoTrack.onended = () => stopScreenShare(true);
   }
 
@@ -615,7 +625,7 @@ export async function startScreenShare() {
 
   playTone(620, 0.08, 'sine', 0);
   playTone(840, 0.12, 'sine', 0.08);
-  showToast('Você está AO VIVO transmitindo sua tela!');
+  showToast(cinema ? 'Telão ligado! A roda já pode controlar o filme.' : 'Você está AO VIVO transmitindo sua tela!');
   renderChannels();
   renderVoiceStage();
 }
@@ -647,6 +657,7 @@ export async function stopScreenShare(silent = false) {
 
   const videoEl = document.getElementById('stage-video');
   videoEl.srcObject = null;
+  window.onCinemaStreamEnded?.();
   if (!silent) showToast('Transmissão de tela encerrada.');
   renderChannels();
   renderVoiceStage();

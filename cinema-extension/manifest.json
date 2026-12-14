@@ -1,0 +1,61 @@
+{
+  "manifest_version": 3,
+  "name": "FubasCord Cinema",
+  "version": "1.1.0",
+  "description": "Deixa a roda do FubasCord controlar o telão: play, pausa, voltar, avançar e mexer na aba do streaming de quem projeta.",
+  "icons": {
+    "16": "icons/16.png",
+    "48": "icons/48.png",
+    "128": "icons/128.png"
+  },
+  "action": {
+    "default_title": "FubasCord Cinema: clique para usar esta aba como telão",
+    "default_icon": {
+      "16": "icons/16.png",
+      "48": "icons/48.png"
+    }
+  },
+  "background": {
+    "service_worker": "background.js"
+  },
+  "permissions": [
+    "storage",
+    "debugger"
+  ],
+  "content_scripts": [
+    {
+      "matches": [
+        "https://toindojegue.github.io/*",
+        "http://localhost/*",
+        "http://127.0.0.1/*"
+      ],
+      "js": [
+        "bridge.js"
+      ],
+      "run_at": "document_start"
+    },
+    {
+      "matches": [
+        "<all_urls>"
+      ],
+      "exclude_matches": [
+        "https://toindojegue.github.io/*"
+      ],
+      "js": [
+        "agent.js"
+      ],
+      "all_frames": true,
+      "run_at": "document_idle"
+    },
+    {
+      "matches": [
+        "https://www.netflix.com/*"
+      ],
+      "js": [
+        "netflix-main.js"
+      ],
+      "world": "MAIN",
+      "run_at": "document_idle"
+    }
+  ]
+}

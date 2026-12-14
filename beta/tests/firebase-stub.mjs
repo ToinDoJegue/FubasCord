@@ -18,7 +18,8 @@ export const getDoc = async (ref) => {
   const d = globalThis.__docs[ref.path];
   return { exists: () => Boolean(d), data: () => d };
 };
-export const onSnapshot = () => () => {};
+globalThis.__snap = {};
+export const onSnapshot = (ref, cb) => { if (ref?.path && typeof cb === 'function') globalThis.__snap[ref.path] = cb; return () => {}; };
 export const query = (ref) => ref;
 export const limit = () => null;
 export const getDocs = async (ref) => {

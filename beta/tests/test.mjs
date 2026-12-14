@@ -328,3 +328,173 @@ test('NOVO: voiceState sem heartbeat por 90 s some da roda (sem depender do rel�
   FB.rebuildActiveVoiceStates(t0 + 100_000);
   assert.deepEqual(Object.keys(state.voiceStatesMap), ['vivo']);
 });
+
+// ===================================================== Sala de cinema (telão)
+const CS = await M('cinemaSync.js');
+const CIN = await M('cinema.js');
+const ROOMS = await M('rooms.js');
+CIN.initCinema();
+
+test('cinema: Opus estéreo e bitrate alto no SDP, sem mexer no resto', () => {
+  const sdp = 'v=0\r\nm=audio 9 UDP/TLS/RTP/SAVPF 111 0\r\na=rtpmap:111 opus/48000/2\r\na=fmtp:111 minptime=10;useinbandfec=1;stereo=0\r\na=rtpmap:0 PCMU/8000\r\n';
+  const out = CS.preferStereoOpus(sdp);
+  assert.match(out, /a=fmtp:111 minptime=10;useinbandfec=1;stereo=1;sprop-stereo=1;maxaveragebitrate=192000\r\n/);
+  assert.doesNotMatch(out, /stereo=0/);
+  assert.match(out, /a=rtpmap:0 PCMU\/8000/);
+  assert.equal(CS.preferStereoOpus('v=0\r\n'), 'v=0\r\n');
+});
+
+test('cinema: comandos inválidos são descartados', () => {
+  assert.equal(CS.normalizeCommand({ id: 'x', action: 'rm -rf' }), null);
+  assert.equal(CS.normalizeCommand({ id: 'x', action: 'seek', value: -5 }), null);
+  assert.equal(CS.normalizeCommand({ id: 'x', action: 'skip', value: 9999 }), null);
+  assert.equal(CS.normalizeCommand({ id: 'x', action: 'open', value: 'javascript:alert(1)' }), null);
+  assert.equal(CS.normalizeCommand({ action: 'play' }), null);
+  assert.deepEqual(CS.normalizeCommand({ id: 'a', action: 'skip', value: -10, by: 'ana', byName: 'Ana' }), { id: 'a', action: 'skip', value: -10, by: 'ana', byName: 'Ana' });
+});
+
+test('cinema: aviso do telão em português', () => {
+  assert.equal(CS.describeCommand({ action: 'skip', value: -10, byName: 'Ana' }), 'Ana voltou 10s');
+  assert.equal(CS.describeCommand({ action: 'toggle', result: 'pause', byName: 'Rafa' }), 'Rafa pausou');
+  assert.equal(CS.describeCommand({ action: 'seek', value: 3725, byName: 'Bia' }), 'Bia pulou para 1:02:05');
+});
+
+test('cinema: posição estimada entre as atualizações do transmissor', () => {
+  assert.equal(CS.estimatePosition({ position: 100, paused: true }, 0, 50_000), 100);
+  assert.equal(CS.estimatePosition({ position: 100, paused: false }, 1_000, 6_000), 105);
+  assert.equal(CS.estimatePosition({ position: 100, paused: false, duration: 102 }, 1, 60_000), 102);
+});
+
+test('cinema: qualidade do telão (30 fps, 1080p até 4 pessoas)', () => {
+  assert.deepEqual(CS.cinemaQualityPlan({ peers: 3, rtt: 40 }).height, 1080);
+  assert.equal(CS.cinemaQualityPlan({ peers: 3, rtt: 40 }).fps, 30);
+  assert.equal(CS.cinemaQualityPlan({ peers: 6, rtt: 40 }).height, 720);
+  assert.equal(CS.cinemaQualityPlan({ peers: 6, res: '1080' }).height, 1080);
+});
+
+test('cinema: criar sala de cinema já vem com chat e Telão', async () => {
+  resetState();
+  state.currentUser = { username: 'ana', name: 'Ana', isAdmin: true };
+  w.closeModal = () => {};
+  ROOMS.openCreateServerModal();
+  document.getElementById('new-srv-name').value = 'Cineminha';
+  document.querySelector('input[name="new-srv-kind"][value="cinema"]').checked = true;
+  await ROOMS.handleCreateServer({ preventDefault() {} });
+  const srv = Object.values(state.serversMap).find(s => s.name === 'Cineminha');
+  assert.equal(srv.kind, 'cinema');
+  assert.deepEqual(srv.channels.map(c => [c.type, c.kind || '']), [['text', ''], ['voice', 'cinema']]);
+});
+
+function setupCinemaRoom(meName, streamer) {
+  resetState();
+  CIN.syncCinemaSubscription(); // sai do telão anterior: cada teste entra do zero
+  state.isCloudReady = true;
+  state.currentUser = { username: meName, name: meName.toUpperCase() };
+  state.serversMap = { srv: { id: 'srv', name: 'Cine', kind: 'cinema', channels: [{ id: 'ch', type: 'text', name: 'chat' }, { id: 'vc', type: 'voice', name: 'Telão', kind: 'cinema' }] } };
+  state.activeServerId = 'srv';
+  state.connectedVoiceChannelId = 'vc';
+  state.connectedVoiceServerId = 'srv';
+  state.watchingStreamId = 'x'; // evita abrir a transmissão automaticamente no teste
+  state.isSharingScreen = streamer === meName;
+  state.voiceStatesMap = {
+    [meName]: { username: meName, channelId: 'vc', serverId: 'srv', isStreaming: streamer === meName },
+    [streamer]: { username: streamer, name: streamer.toUpperCase(), channelId: 'vc', serverId: 'srv', isStreaming: true }
+  };
+  CIN.syncCinemaSubscription();
+  return globalThis.__snap['artifacts/fubascord-prod-v1/public/data/cinema/srv__vc'];
+}
+
+test('cinema: quem assiste manda o comando para quem projeta', async () => {
+  const snap = setupCinemaRoom('bia', 'ana');
+  assert.equal(CIN.cinemaHost(), 'ana');
+  snap({ exists: () => true, data: () => ({ host: 'ana', hostHasExt: true, status: { hasVideo: true, position: 60, duration: 7200, paused: false } }) });
+  globalThis.__writes.length = 0;
+  await CIN.cinemaCommand('skip', -10);
+  const w1 = globalThis.__writes.find(x => x.path.endsWith('cinema/srv__vc') && x.data.cmd);
+  assert.equal(w1.data.cmd.action, 'skip');
+  assert.equal(w1.data.cmd.value, -10);
+  assert.equal(w1.data.cmd.to, 'ana');
+  assert.equal(w1.data.cmd.by, 'bia');
+});
+
+test('cinema: sem extensão no transmissor, o comando não é mandado', async () => {
+  const snap = setupCinemaRoom('bia', 'ana');
+  snap({ exists: () => true, data: () => ({ host: 'ana', hostHasExt: false, status: null }) });
+  globalThis.__writes.length = 0;
+  await CIN.cinemaCommand('toggle');
+  assert.equal(globalThis.__writes.filter(x => x.data?.cmd).length, 0);
+});
+
+test('cinema: quem projeta executa o comando novo na extensão e ignora o antigo', async () => {
+  const sent = [];
+  const origPost = w.postMessage.bind(w);
+  w.postMessage = (msg, origin) => { if (msg?.source === 'fubascord-page') sent.push(msg); else origPost(msg, origin); };
+  try {
+    const snap = setupCinemaRoom('ana', 'ana');
+    w.dispatchEvent(new w.MessageEvent('message', { data: { source: 'fubascord-ext', type: 'ready', version: '1.0.0' }, source: w }));
+    w.dispatchEvent(new w.MessageEvent('message', { data: { source: 'fubascord-ext', type: 'status', hasVideo: true, position: 30, duration: 5000, paused: false }, source: w }));
+    const old = { id: 'velho', action: 'pause', by: 'bia', byName: 'Bia', to: 'ana' };
+    snap({ exists: () => true, data: () => ({ host: 'ana', cmd: old }) });
+    assert.equal(sent.filter(m => m.type === 'command').length, 0, 'comando de antes de eu entrar não roda');
+    globalThis.__writes.length = 0;
+    snap({ exists: () => true, data: () => ({ host: 'ana', cmd: { id: 'novo', action: 'toggle', by: 'bia', byName: 'Bia', to: 'ana' } }) });
+    const cmds = sent.filter(m => m.type === 'command');
+    assert.deepEqual(cmds.map(c => c.action), ['pause']);
+    const la = globalThis.__writes.find(x => x.data?.lastAction);
+    assert.equal(la.data.lastAction.result, 'pause');
+    assert.equal(document.getElementById('cinema-notice').textContent, 'Bia pausou');
+    // O mesmo comando chegando de novo não roda duas vezes
+    snap({ exists: () => true, data: () => ({ host: 'ana', cmd: { id: 'novo', action: 'toggle', by: 'bia', byName: 'Bia', to: 'ana' } }) });
+    assert.equal(sent.filter(m => m.type === 'command').length, 1);
+    // "Abrir" só aceita streaming/YouTube
+    snap({ exists: () => true, data: () => ({ host: 'ana', cmd: { id: 'mal', action: 'open', value: 'https://golpe.example/x', by: 'bia', to: 'ana' } }) });
+    assert.equal(sent.filter(m => m.type === 'command').length, 1);
+  } finally {
+    w.postMessage = origPost;
+    state.isSharingScreen = false;
+  }
+});
+
+test('cinema: controle remoto aceita só cliques, rolagem, texto e teclas conhecidas', () => {
+  assert.deepEqual(CS.normalizeInput({ kind: 'click', x: 0.5, y: 0.25 }), { id: '', kind: 'click', x: 0.5, y: 0.25, double: false });
+  assert.equal(CS.normalizeInput({ kind: 'click', x: 1.5, y: 0 }), null);
+  assert.equal(CS.normalizeInput({ kind: 'key', key: 'F12' }), null);
+  assert.equal(CS.normalizeInput({ kind: 'eval', code: 'x' }), null);
+  assert.equal(CS.normalizeInput({ kind: 'text', text: 'a'.repeat(500) }).text.length, 200);
+  assert.equal(CS.normalizeInput({ kind: 'wheel', x: 0.5, y: 0.5, dy: 99999 }).dy, 3000);
+});
+
+test('cinema: clique no vídeo vira fração da aba, descontando as faixas pretas', () => {
+  const rect = { left: 0, top: 0, width: 1000, height: 1000 }; // vídeo 16:9 numa caixa quadrada
+  assert.deepEqual(CS.videoFraction(500, 500, rect, 1600, 900), { x: 0.5, y: 0.5 });
+  assert.equal(CS.videoFraction(500, 100, rect, 1600, 900), null); // clicou na faixa preta
+});
+
+test('cinema: quem projeta repassa os cliques da roda e descarta os antigos', () => {
+  const sent = [];
+  const origPost = w.postMessage.bind(w);
+  w.postMessage = (msg, origin) => { if (msg?.source === 'fubascord-page') sent.push(msg); else origPost(msg, origin); };
+  try {
+    setupCinemaRoom('ana', 'ana');
+    w.dispatchEvent(new w.MessageEvent('message', { data: { source: 'fubascord-ext', type: 'ready' }, source: w }));
+    const inputCb = globalThis.__snap['artifacts/fubascord-prod-v1/public/data/cinemaInput'];
+    assert.ok(inputCb, 'quem projeta escuta os cliques');
+    const docs = (list) => ({ docChanges: () => list.map(([id, data]) => ({ type: 'added', doc: { id, data: () => data } })) });
+    inputCb(docs([['velho', { kind: 'click', x: 0.1, y: 0.1, to: 'ana', room: 'srv__vc', by: 'bia', byName: 'Bia' }]]));
+    assert.equal(sent.filter(m => m.type === 'input').length, 0);
+    globalThis.__writes.length = 0;
+    inputCb(docs([
+      ['b', { kind: 'text', text: 'Duna', to: 'ana', room: 'srv__vc', by: 'bia', byName: 'Bia', at: 2 }],
+      ['a', { kind: 'click', x: 0.5, y: 0.5, to: 'ana', room: 'srv__vc', by: 'bia', byName: 'Bia', at: 1 }],
+      ['c', { kind: 'click', x: 0.5, y: 0.5, to: 'rafa', room: 'srv__vc', by: 'bia', at: 3 }],
+      ['d', { kind: 'eval', to: 'ana', room: 'srv__vc', by: 'bia', at: 4 }]
+    ]));
+    const inputs = sent.filter(m => m.type === 'input');
+    assert.deepEqual(inputs.map(m => m.input.kind), ['click', 'text'], 'na ordem, só os meus e só os válidos');
+    assert.equal(inputs[0].byName, 'Bia');
+    assert.ok(globalThis.__writes.some(x => x.op === 'deleteDoc' && x.path.endsWith('cinemaInput/a')), 'apaga depois de usar');
+  } finally {
+    w.postMessage = origPost;
+    state.isSharingScreen = false;
+  }
+});

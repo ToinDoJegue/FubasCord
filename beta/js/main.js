@@ -50,6 +50,12 @@ import {
   ensureMusicChannels, openMusicSettingsModal, saveMusicSettings, addMusicFromText, skipMusic, removeQueuedMusic, clearMusicQueue,
   clearMusicIfAlone, setMusicVolume, toggleMusicMute, syncMusicSubscription, handleMusicLinkSubmit, refreshMusicAudio
 } from './music.js';
+import {
+  initCinema, syncCinemaSubscription, onCinemaStreamEnded, cinemaTogglePlay, cinemaSkip, cinemaSeekPreview, cinemaSeekCommit,
+  cinemaStartProjecting, cinemaOpenNext, cinemaClearNext, openCinemaHelp, openCinemaCatalog, cinemaCatalogService, cinemaCatalogType,
+  cinemaCatalogSearch, cinemaCatalogMore, cinemaCatalogBack, cinemaCatalogOpen, cinemaPickFromCatalog, openCinemaSettingsModal, saveCinemaSettings,
+  cinemaOpenStreaming, cinemaToggleRemote, cinemaRemoteType, cinemaRemoteKey, cinemaRemoteNav
+} from './cinema.js';
 import { openMemberMenu, closeMemberMenu, toggleMemberAdmin, assignMemberRole, openRolesModal, pickRoleColor, handleCreateRole, deleteRole, refreshVoiceSeats, voiceDragStart, voiceDragEnd, voiceDragOver, voiceDragLeave, voiceDrop } from './members.js';
 
 // Aplica o tema salvo neste aparelho antes de qualquer coisa aparecer
@@ -57,6 +63,10 @@ applyTheme(getSavedTheme());
 startAuthScene();
 
 Object.assign(window, {
+  initCinema, syncCinemaSubscription, onCinemaStreamEnded, cinemaTogglePlay, cinemaSkip, cinemaSeekPreview, cinemaSeekCommit,
+  cinemaStartProjecting, cinemaOpenNext, cinemaClearNext, openCinemaHelp, openCinemaCatalog, cinemaCatalogService, cinemaCatalogType,
+  cinemaCatalogSearch, cinemaCatalogMore, cinemaCatalogBack, cinemaCatalogOpen, cinemaPickFromCatalog, openCinemaSettingsModal, saveCinemaSettings,
+  cinemaOpenStreaming, cinemaToggleRemote, cinemaRemoteType, cinemaRemoteKey, cinemaRemoteNav,
   ensureMusicChannels, openMusicSettingsModal, saveMusicSettings, addMusicFromText, skipMusic, removeQueuedMusic, clearMusicQueue,
   clearMusicIfAlone, setMusicVolume, toggleMusicMute, syncMusicSubscription, handleMusicLinkSubmit, refreshMusicAudio,
   toggleRoomCreationLock, refreshRoomPhotoPreview, handleRoomPhotoSelected, removeRoomPhoto, confirmDeleteRoom, deleteRoom, toggleVoiceAccessRoles,
@@ -159,4 +169,5 @@ Object.assign(window, {
 
 window.__FUBASCORD_STATE__ = state;
 
+initCinema();
 initBackend();
