@@ -2,7 +2,8 @@
 // MONITORAMENTO DE REDE, QUALIDADE ADAPTATIVA E FAILOVER (GITHUB <-> PC)
 // =========================================================================
 import { state } from './state.js';
-import { showToast } from './utils.js';
+import { showToast, inCinemaChannel } from './utils.js';
+import { cinemaQualityPlan } from './cinemaSync.js';
 import { openNetworkModal } from './modals.js';
 
 export function updateNetworkBadges() {
@@ -157,12 +158,35 @@ export async function adaptWebRTCQuality() {
             bitrate = Math.round(bitrate * 0.65);
           }
 
+          // Telão: 30 fps, nitidez em primeiro lugar e bitrate de filme
+          const cinema = inCinemaChannel();
+          if (cinema) {
+            const plan = cinemaQualityPlan({ peers: peerCount, rtt: maxRtt, res: req?.res && req.res !== 'auto' ? req.res : state.streamQuality.res });
+            targetRes = plan.height;
+            targetFps = plan.fps;
+            bitrate = plan.bitrate;
+            params.degradationPreference = plan.degradation;
+          }
+
           params.encodings[0].maxBitrate = bitrate;
           params.encodings[0].maxFramerate = targetFps;
-          params.encodings[0].scaleResolutionDownBy = Math.max(1.0, scaleDown);
+          params.encodings[0].scaleResolutionDownBy = Math.max(1.0, sourceHeight > targetRes ? Number((sourceHeight / targetRes).toFixed(2)) : 1.0);
           await videoSender.setParameters(params);
 
-          const modeTag = (state.streamQuality.res === 'auto' && state.streamQuality.fps === 'auto') ? 'Auto' : 'Manual';
+          if (cinema) {
+            const screenAudio = state.localScreenStream.getAudioTracks()[0];
+            const audioSender = screenAudio && pc.getSenders().find(s => s.track === screenAudio);
+            if (audioSender) {
+              const ap = audioSender.getParameters();
+              if (!ap.encodings || ap.encodings.length === 0) ap.encodings = [{}];
+              if (ap.encodings[0].maxBitrate !== 192000) {
+                ap.encodings[0].maxBitrate = 192000;
+                await audioSender.setParameters(ap).catch(() => {});
+              }
+            }
+          }
+
+          const modeTag = cinema ? 'Telão' : ((state.streamQuality.res === 'auto' && state.streamQuality.fps === 'auto') ? 'Auto' : 'Manual');
           state.netStats.qualityMode = `${modeTag} · ${targetRes}p · ${targetFps}fps`;
         } catch (e) {}
       }

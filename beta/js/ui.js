@@ -6,7 +6,8 @@ import { QUICK_EMOJIS } from './config.js';
 const REACTION_EMOJIS = new Set(QUICK_EMOJIS);
 import { state } from './state.js';
 import { normUser, isCurrentUserAdmin, escapeHtml, formatMessageText, showToast, ic, avatarHtml, paintAvatarEl, applyTheme,
-  isPrivateServer, canSeeServer, canManageServer, visibleServers, canAccessVoice, voiceAllowedRoles, roomPhotoSrc, jsStr, isSafeChatImage } from './utils.js';
+  isPrivateServer, canSeeServer, canManageServer, visibleServers, canAccessVoice, voiceAllowedRoles, roomPhotoSrc, jsStr, isSafeChatImage,
+  isCinemaChannel, isCinemaServer, inCinemaChannel } from './utils.js';
 import { colPath, docPath, updateDoc, deleteDoc, addDoc, arrayUnion, arrayRemove, FieldPath } from './firebase.js';
 import { getPeerVolume } from './audio.js';
 import { attachStreamToStage } from './webrtc.js';
@@ -104,6 +105,7 @@ export function renderServers() {
       <button type="button" onclick="selectServer(${jsStr(srv.id)})" title="${escapeHtml(srv.name)}${isPrivateServer(srv) ? ' (privada)' : ''}" aria-pressed="${active}" class="room-chip ${active ? 'is-active' : ''}">
         <span class="mini overflow-hidden">${photo ? `<img src="${photo}" alt="" class="w-full h-full object-cover" />` : serverGlyph(srv)}</span>
         <span class="truncate max-w-[130px]">${escapeHtml(srv.name)}</span>
+        ${isCinemaServer(srv) ? `<span title="Sala de cinema" class="text-[#ffb84a] shrink-0">${ic('film', 'w-3 h-3')}</span>` : ''}
         ${isPrivateServer(srv) ? `<span title="Sala privada" class="text-[#8f96b8] shrink-0">${ic('lock', 'w-3 h-3')}</span>` : ''}
         ${hasLive ? '<span title="Transmissão ao vivo" class="w-2 h-2 rounded-full bg-[#ff5a6a] live-dot shrink-0"></span>' : ''}
       </button>
@@ -119,7 +121,7 @@ export function renderChannels() {
   const canManage = canManageServer(srv);
   document.getElementById('current-server-name').textContent = srv.name;
   const kind = document.getElementById('current-server-kind');
-  if (kind) kind.innerHTML = priv ? `${ic('lock', 'w-3 h-3')}Sala privada` : 'Sala';
+  if (kind) kind.innerHTML = isCinemaServer(srv) ? `${ic('film', 'w-3 h-3')}Sala de cinema${priv ? ' privada' : ''}` : (priv ? `${ic('lock', 'w-3 h-3')}Sala privada` : 'Sala');
   const mono = document.getElementById('current-server-mono');
   if (mono) {
     const photo = roomPhotoSrc(srv);
@@ -175,7 +177,7 @@ export function renderChannels() {
           const anySpeaking = occupants.some(o => state.speakingPeers[normUser(o.username)]);
           let status;
           if (isConnectedHere) status = `<span class="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[#2ec98a]"><span class="eq"><i></i><i></i><i></i><i></i></span>Você está aqui</span>`;
-          else if (streamer) status = `<span class="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[#ff5a6a]"><span class="w-1.5 h-1.5 rounded-full bg-[#ff5a6a] live-dot"></span>Ao vivo</span>`;
+          else if (streamer) status = `<span class="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[#ff5a6a]"><span class="w-1.5 h-1.5 rounded-full bg-[#ff5a6a] live-dot"></span>${isCinemaChannel(vc) ? 'Filme passando' : 'Ao vivo'}</span>`;
           else if (occupants.length) status = `<span class="inline-flex items-center gap-1.5 text-[11px] font-semibold ${anySpeaking ? 'text-[#2ec98a]' : 'text-[#8f96b8]'}">${anySpeaking ? '<span class="eq"><i></i><i></i><i></i><i></i></span>' : ''}${occupants.length} na roda</span>`;
           else status = '<span class="text-[11px] font-medium text-[#6c7397]">Vazia</span>';
           return `
@@ -183,6 +185,7 @@ export function renderChannels() {
               <div role="button" tabindex="0" ${isAdmin ? `ondragover="voiceDragOver(event, ${jsStr(vc.id)})" ondragleave="voiceDragLeave(event)" ondrop="voiceDrop(event, ${jsStr(vc.id)})"` : ''} onclick="joinVoiceChannel(${jsStr(vc.id)})" onkeydown="if(event.key==='Enter')joinVoiceChannel(${jsStr(vc.id)})" class="roda ${isConnectedHere ? 'is-here' : ''} ${streamer && !isConnectedHere ? 'is-live' : ''}">
                 <div class="flex items-center justify-between gap-2">
                   <span class="min-w-0 inline-flex items-center gap-1.5">
+                    ${isCinemaChannel(vc) ? `<span title="Telão de cinema" class="text-[#ffb84a] shrink-0">${ic('film', 'w-4 h-4')}</span>` : ''}
                     ${restricted ? `<span title="Só para alguns cargos" class="text-[#ffb84a] shrink-0">${ic('lock', 'w-3.5 h-3.5')}</span>` : ''}
                     <span class="font-semibold text-[14.5px] text-white truncate">${escapeHtml(vc.name)}</span>
                   </span>
@@ -192,6 +195,7 @@ export function renderChannels() {
                   ${occupants.length ? (isAdmin ? draggablePile(occupants) : facepile(occupants)) : `<span class="text-xs text-[#6c7397]">${isConnectedHere ? '' : 'Toque para entrar'}</span>`}
                   ${streamer ? `<button type="button" onclick="event.stopPropagation(); watchMemberStream(${jsStr(streamer.username)})" class="h-7 px-2.5 rounded-full bg-[#ff5a6a] hover:bg-[#ec4757] text-white text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer transition">${ic('play', 'w-3 h-3')}Assistir</button>` : ''}
                 </div>
+                ${isCinemaChannel(vc) && !streamer && !isConnectedHere ? '<p class="mt-1.5 text-[11px] text-[#8f96b8]">Telão: um transmite, todos controlam</p>' : ''}
               </div>
               ${canManage ? editChannelBtn(vc.id, 'right-2.5 bottom-2.5', 'Configurar roda') : ''}
             </div>
@@ -388,6 +392,7 @@ export function renderMembers() {
 
 export function renderVoiceStage() {
   window.syncMusicSubscription?.();
+  window.syncCinemaSubscription?.();
   const textView = document.getElementById('text-channel-view');
   const stageView = document.getElementById('voice-stage-view');
 
@@ -403,6 +408,9 @@ export function renderVoiceStage() {
   const srv = state.serversMap[state.activeServerId];
   const ch = srv?.channels?.find(c => c.id === state.connectedVoiceChannelId);
   document.getElementById('voice-stage-title').textContent = ch ? ch.name : 'Sala de Voz';
+  const cinema = isCinemaChannel(ch);
+  const kindEl = document.getElementById('voice-stage-kind');
+  if (kindEl) kindEl.textContent = cinema ? 'Telão de cinema' : 'Roda de voz';
 
   const occupants = Object.values(state.voiceStatesMap).filter(v => v.channelId === state.connectedVoiceChannelId);
   const anyStreaming = occupants.some(o => o.isStreaming);
@@ -418,8 +426,10 @@ export function renderVoiceStage() {
     const streamer = state.voiceStatesMap[state.watchingStreamId];
     const isSelfStream = state.watchingStreamId === me;
     playerBox.classList.remove('hidden');
-    document.getElementById('stage-streamer-badge').textContent = isSelfStream ? 'Você está transmitindo sua tela' : `Tela de ${streamer.name}`;
-    document.getElementById('stage-stop-watch-btn').textContent = isSelfStream ? 'Encerrar Live' : 'Parar de assistir';
+    document.getElementById('stage-streamer-badge').textContent = cinema
+      ? (isSelfStream ? 'Você está projetando no telão' : `Telão · projetando: ${streamer.name}`)
+      : (isSelfStream ? 'Você está transmitindo sua tela' : `Tela de ${streamer.name}`);
+    document.getElementById('stage-stop-watch-btn').textContent = isSelfStream ? (cinema ? 'Desligar telão' : 'Encerrar Live') : 'Parar de assistir';
     document.getElementById('watch-volume-wrap').classList.toggle('hidden', isSelfStream);
 
     // Sincroniza seletores de qualidade (Resolução e FPS) respeitando o teto do transmissor
@@ -490,7 +500,7 @@ export function renderVoiceStage() {
   const screenBtn = document.getElementById('stage-btn-screen');
   const screenTxt = document.getElementById('stage-btn-screen-text');
   screenBtn.classList.toggle('is-on', Boolean(state.isSharingScreen));
-  screenTxt.textContent = state.isSharingScreen ? 'Parar transmissão' : 'Compartilhar tela';
+  screenTxt.textContent = state.isSharingScreen ? (cinema ? 'Desligar telão' : 'Parar transmissão') : (cinema ? 'Projetar filme' : 'Compartilhar tela');
   renderMeBar();
 }
 

@@ -270,3 +270,20 @@ export function roomPhotoSrc(srv) {
   }
   return typeof srv?.photo === 'string' && ROOM_PHOTO_RE.test(srv.photo) ? srv.photo : '';
 }
+
+// ------------------------------------------------------------------ sala de cinema
+// Telão: roda de voz com kind 'cinema'. Quem transmite é o projetor, e todo mundo controla o player.
+export const CINEMA_KIND = 'cinema';
+export const isCinemaChannel = (ch) => ch?.kind === CINEMA_KIND;
+export const isCinemaServer = (srv) => srv?.kind === CINEMA_KIND;
+
+// Servidor e roda de voz em que eu estou agora
+export function connectedVoiceContext() {
+  if (!state.connectedVoiceChannelId) return { serverId: null, server: null, channel: null };
+  const serverId = state.connectedVoiceServerId || state.voiceStatesMap[meKey()]?.serverId || state.activeServerId;
+  const server = state.serversMap[serverId] || null;
+  const channel = server?.channels?.find(c => c.id === state.connectedVoiceChannelId) || null;
+  return { serverId, server, channel };
+}
+
+export const inCinemaChannel = () => isCinemaChannel(connectedVoiceContext().channel);

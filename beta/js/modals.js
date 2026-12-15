@@ -513,6 +513,12 @@ export const openCreateChannelModal = (type) => {
         <label class="block text-[11px] font-bold uppercase text-[#b6bbd6] mb-1">Nome</label>
         <input id="new-ch-name" type="text" required maxlength="25" placeholder="${type === 'voice' ? 'Ex: Squad 2' : 'Ex: estrategias'}" class="w-full bg-[#0f1326] text-white rounded px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-[#6f7dff]" />
       </div>
+      ${type === 'voice' ? `
+        <label class="flex items-start gap-3 rounded-2xl bg-black/20 border border-white/[0.06] px-3 py-2.5 cursor-pointer">
+          <input id="new-ch-cinema" type="checkbox" class="mt-1 w-4 h-4 accent-[#ffb84a] cursor-pointer" />
+          <span class="text-sm text-white"><strong class="inline-flex items-center gap-1.5">${ic('film', 'w-4 h-4 text-[#ffb84a]')}Telão de cinema</strong>
+            <span class="block text-xs text-[#8f96b8]">Uma pessoa projeta o filme e todo mundo da roda pode pausar, voltar e avançar.</span></span>
+        </label>` : ''}
       <div class="flex justify-end gap-2">
         <button type="button" onclick="closeModal()" class="px-3 py-2 text-xs text-[#b6bbd6] hover:text-white cursor-pointer">Cancelar</button>
         <button type="submit" class="px-4 py-2 rounded bg-[#6f7dff] hover:bg-[#5b69f0] text-white text-xs font-semibold cursor-pointer">Criar</button>
@@ -533,7 +539,8 @@ export const handleCreateChannel = async (e, type) => {
     id: (type === 'voice' ? 'vc-' : 'ch-') + Date.now(),
     name,
     type,
-    topic: ''
+    topic: '',
+    ...(type === 'voice' && document.getElementById('new-ch-cinema')?.checked ? { kind: 'cinema' } : {})
   };
   const updatedChannels = [...(srv.channels || []), newCh];
   if (state.isCloudReady) {

@@ -5,7 +5,7 @@
 import { state } from './state.js';
 import {
   normUser, isCurrentUserAdmin, escapeHtml, jsStr, showToast, ic, avatarHtml, imageFileToAvatarDataUrl,
-  isPrivateServer, canManageServer, visibleServers, voiceAllowedRoles, roomPhotoSrc
+  isPrivateServer, canManageServer, visibleServers, voiceAllowedRoles, roomPhotoSrc, CINEMA_KIND, isCinemaChannel
 } from './utils.js';
 import { docPath, setDoc, updateDoc, deleteDoc } from './firebase.js';
 import { renderServers, renderChannels, renderMessages, renderVoiceStage, renderMembers, updateLiveJumpBanner } from './ui.js';
@@ -115,6 +115,14 @@ export const openCreateServerModal = () => {
         </div>
       </div>
 
+      <fieldset class="grid grid-cols-2 gap-2">
+        <legend class="label">Tipo de sala</legend>
+        <label class="room-option"><input type="radio" name="new-srv-kind" value="normal" checked class="sr-only peer" />
+          <span class="peer-checked:border-[#6f7dff] peer-checked:bg-[#6f7dff]/15">${ic('message', 'w-4 h-4')}<strong>Normal</strong><small>Conversa e rodas de voz</small></span></label>
+        <label class="room-option"><input type="radio" name="new-srv-kind" value="cinema" class="sr-only peer" />
+          <span class="peer-checked:border-[#ffb84a] peer-checked:bg-[#ffb84a]/15">${ic('film', 'w-4 h-4')}<strong>Cinema</strong><small>Telão: um transmite, todos controlam o filme</small></span></label>
+      </fieldset>
+
       ${isAdmin ? `
         <fieldset class="grid grid-cols-2 gap-2">
           <legend class="label">Quem vê</legend>
@@ -153,12 +161,17 @@ export const handleCreateServer = async (e) => {
 
   const stamp = Date.now();
   const id = 'srv-' + stamp;
+  const cinema = document.querySelector('input[name="new-srv-kind"]:checked')?.value === 'cinema';
   const srv = {
     id, name, icon, visibility,
     ownerId: me(),
     members: [],
     createdAt: stamp,
-    channels: [
+    ...(cinema ? { kind: CINEMA_KIND } : {}),
+    channels: cinema ? [
+      { id: 'ch-' + stamp, name: 'chat-do-filme', type: 'text', topic: 'Comentários, palpites e pedidos do próximo filme' },
+      { id: 'vc-' + (stamp + 1), name: 'Telão', type: 'voice', kind: CINEMA_KIND }
+    ] : [
       { id: 'ch-' + stamp, name: 'geral', type: 'text', topic: `Conversa principal de ${name}` },
       { id: 'vc-' + (stamp + 1), name: 'Sala de Voz', type: 'voice' }
     ]
@@ -171,7 +184,7 @@ export const handleCreateServer = async (e) => {
     state.voiceViewMode = 'text';
     window.closeModal();
     rerenderRooms();
-    showToast(visibility === 'private' ? 'Sala privada criada. Convide pessoas nas configurações dela.' : 'Sala criada.');
+    showToast(cinema ? 'Sala de cinema criada. Entre no Telão e projete o filme.' : (visibility === 'private' ? 'Sala privada criada. Convide pessoas nas configurações dela.' : 'Sala criada.'));
   } catch (err) {
     console.error('Erro ao criar sala:', err);
     showToast('Não foi possível criar a sala. Tente de novo.');
@@ -222,7 +235,7 @@ export const openServerSettingsModal = () => {
     const allowed = voiceAllowedRoles(ch);
     return `
     <div class="flex items-start gap-2 bg-black/20 border border-white/[0.06] rounded-2xl p-2">
-      <span class="w-8 h-10 flex items-center justify-center text-[#6c7397] shrink-0">${ic(ch.type === 'voice' ? 'radio' : 'message', 'w-4 h-4')}</span>
+      <span class="w-8 h-10 flex items-center justify-center ${isCinemaChannel(ch) ? 'text-[#ffb84a]' : 'text-[#6c7397]'} shrink-0">${ic(isCinemaChannel(ch) ? 'film' : ch.type === 'voice' ? 'radio' : 'message', 'w-4 h-4')}</span>
       <div class="flex-1 min-w-0 space-y-1.5">
         <input data-ch-name="${escapeHtml(ch.id)}" data-ch-type="${ch.type}" type="text" required maxlength="25" value="${escapeHtml(ch.name)}" aria-label="Nome" class="field !h-10" />
         ${ch.type === 'text' ? `<input data-ch-topic="${escapeHtml(ch.id)}" type="text" maxlength="80" value="${escapeHtml(ch.topic || '')}" placeholder="Descrição (opcional)" aria-label="Descrição" class="field !h-9 !text-xs" />` : ''}

@@ -5,7 +5,7 @@
 // pelo horário em que a música começou. Links do Spotify viram uma busca no YouTube.
 // =========================================================================
 import { state } from './state.js';
-import { normUser, isCurrentUserAdmin, escapeHtml, showToast, ic, canManageServer, jsStr } from './utils.js';
+import { normUser, isCurrentUserAdmin, escapeHtml, showToast, ic, canManageServer, jsStr, inCinemaChannel } from './utils.js';
 import { docPath, getDoc, setDoc, deleteDoc, onSnapshot, runTransaction, updateDoc, arrayUnion } from './firebase.js';
 import { openModal } from './modals.js';
 
@@ -392,7 +392,8 @@ function applyPlayerVolume() {
 }
 
 function syncPlayer() {
-  const cur = state.connectedVoiceChannelId ? musicDoc?.current : null;
+  // No telão o som é do filme: a música da roda fica parada
+  const cur = state.connectedVoiceChannelId && !inCinemaChannel() ? musicDoc?.current : null;
   if (!cur) {
     if (player && playerReady) player.stopVideo();
     loadedItemId = null;
@@ -520,7 +521,7 @@ function renderMusicQueue() {
 export function renderMusicPanel() {
   const panel = document.getElementById('music-panel');
   if (!panel) return;
-  const show = Boolean(state.connectedVoiceChannelId);
+  const show = Boolean(state.connectedVoiceChannelId) && !inCinemaChannel();
   panel.classList.toggle('hidden', !show);
   document.getElementById('music-settings-btn')?.classList.toggle('hidden', !isCurrentUserAdmin());
   if (!show) return;
