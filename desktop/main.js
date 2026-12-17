@@ -5,6 +5,7 @@
 // =========================================================================
 const { app, BrowserWindow, session, desktopCapturer, ipcMain, shell, Menu } = require('electron');
 const path = require('path');
+const { setupAdblock } = require('./adblock');
 
 const APP_URL = 'https://toindojegue.github.io/FubasCord/beta/';
 const APP_ORIGIN = new URL(APP_URL).origin;
@@ -50,6 +51,7 @@ function createMainWindow() {
   });
 
   mainWindow.once('ready-to-show', () => mainWindow.show());
+  setupAdblock(session.defaultSession, mainWindow.webContents);
   mainWindow.loadURL(APP_URL);
 
   // Sem internet: mostra uma tela simples com "Tentar de novo"

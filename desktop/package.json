@@ -22,6 +22,7 @@
     },
     "files": [
       "main.js",
+      "adblock.js",
       "picker.html",
       "picker.js",
       "picker-preload.js",
