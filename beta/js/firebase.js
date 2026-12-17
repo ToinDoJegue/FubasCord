@@ -5,7 +5,7 @@ import { initializeApp } from 'https://www.gstatic.com/firebasejs/11.6.1/firebas
 import { getAuth, signInAnonymously, signInWithCustomToken, onAuthStateChanged } from 'https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js';
 import {
   getFirestore, collection, doc, setDoc, getDoc, getDocs, updateDoc, deleteDoc, onSnapshot, addDoc,
-  query, limit, arrayUnion, arrayRemove, FieldPath, runTransaction, Bytes
+  query, limit, arrayUnion, arrayRemove, FieldPath, runTransaction
 } from 'https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js';
 
 import { APP_ID, firebaseConfig, DEFAULT_INVITE_CODE } from './config.js';
@@ -55,7 +55,7 @@ import { startNetworkMonitor, checkHostsHealth } from './network.js';
 import { syncWebRTCPeers, handleIncomingSignal, stopScreenShare, closeAllWebRTC } from './webrtc.js';
 import { renderMeBar, renderServers, renderChannels, renderMessages, renderMembers, renderVoiceStage, updateLiveJumpBanner } from './ui.js';
 
-export { setDoc, getDoc, getDocs, updateDoc, deleteDoc, addDoc, query, limit, arrayUnion, arrayRemove, FieldPath, onSnapshot, runTransaction, Bytes };
+export { setDoc, getDoc, getDocs, updateDoc, deleteDoc, addDoc, query, limit, arrayUnion, arrayRemove, FieldPath, onSnapshot, runTransaction };
 
 export const colPath = (colName) => collection(state.db, 'artifacts', APP_ID, 'public', 'data', colName);
 export const docPath = (colName, id) => doc(state.db, 'artifacts', APP_ID, 'public', 'data', colName, id);

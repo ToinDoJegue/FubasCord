@@ -433,15 +433,9 @@
                 <div class="music-video"><div id="yt-player"></div><div class="music-shield" aria-hidden="true"></div></div>
                 <div id="music-now-info" class="min-w-0 flex-1"></div>
               </div>
-              <div class="flex flex-wrap items-center justify-between gap-3 mt-3.5">
-                <label class="btn btn-primary h-9 px-4 !rounded-full text-xs cursor-pointer">
-                  <svg class="ic w-4 h-4"><use href="#i-music"/></svg><span id="music-mp3-label">Enviar MP3</span>
-                  <input type="file" accept=".mp3,audio/mpeg" multiple onchange="handleMp3Selected(event)" class="sr-only" />
-                </label>
-                <div id="music-video-vote" class="flex flex-wrap items-center gap-2"></div>
-              </div>
+              <div id="music-video-vote" class="mt-3"></div>
               <form onsubmit="handleMusicLinkSubmit(event)" class="music-add">
-                <input id="music-link-input" type="text" autocomplete="off" placeholder="Link do YouTube ou Spotify (toca com o vídeo ativado)" class="flex-1 min-w-0 bg-transparent text-[14px] text-[#e6e8f5] placeholder-[#6c7397] outline-none px-3" />
+                <input id="music-link-input" type="text" autocomplete="off" placeholder="Cole um link do YouTube ou Spotify" class="flex-1 min-w-0 bg-transparent text-[14px] text-[#e6e8f5] placeholder-[#6c7397] outline-none px-3" />
                 <button type="submit" class="btn btn-primary h-9 px-4 !rounded-full text-xs shrink-0">Adicionar</button>
               </form>
               <div id="music-queue" class="mt-3"></div>

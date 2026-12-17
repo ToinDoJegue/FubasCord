@@ -49,7 +49,7 @@ import {
 import {
   ensureMusicChannels, openMusicSettingsModal, saveMusicSettings, addMusicFromText, skipMusic, removeQueuedMusic, clearMusicQueue,
   clearMusicIfAlone, setMusicVolume, toggleMusicMute, syncMusicSubscription, handleMusicLinkSubmit, refreshMusicAudio,
-  handleMp3Selected, voteMusicVideo, allowAdClick
+  voteMusicVideo, allowAdClick
 } from './music.js';
 import {
   initCinema, syncCinemaSubscription, onCinemaStreamEnded, cinemaTogglePlay, cinemaSkip, cinemaSeekPreview, cinemaSeekCommit,
@@ -70,7 +70,7 @@ Object.assign(window, {
   cinemaOpenStreaming, cinemaToggleRemote, cinemaRemoteType, cinemaRemoteKey, cinemaRemoteNav,
   ensureMusicChannels, openMusicSettingsModal, saveMusicSettings, addMusicFromText, skipMusic, removeQueuedMusic, clearMusicQueue,
   clearMusicIfAlone, setMusicVolume, toggleMusicMute, syncMusicSubscription, handleMusicLinkSubmit, refreshMusicAudio,
-  handleMp3Selected, voteMusicVideo, allowAdClick,
+  voteMusicVideo, allowAdClick,
   toggleRoomCreationLock, refreshRoomPhotoPreview, handleRoomPhotoSelected, removeRoomPhoto, confirmDeleteRoom, deleteRoom, toggleVoiceAccessRoles,
   openMemberMenu, closeMemberMenu, toggleMemberAdmin, assignMemberRole, openRolesModal, pickRoleColor, handleCreateRole, deleteRole, refreshVoiceSeats,
   voiceDragStart, voiceDragEnd, voiceDragOver, voiceDragLeave, voiceDrop,
