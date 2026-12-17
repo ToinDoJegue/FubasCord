@@ -10,7 +10,9 @@ function filterPlayer(enabled) {
 
   const strip = (data) => {
     if (!status.enabled || !data || typeof data !== 'object') return data;
-    for (const target of [data, data.playerResponse]) {
+    // O player recebe a resposta por /player ou, em parte das sessões, dentro de /navigation/resolve_url
+    const prefetched = data.endpoint?.watchEndpoint?.unserializedPrefetchData?.playerResponse;
+    for (const target of [data, data.playerResponse, prefetched]) {
       if (!target || typeof target !== 'object') continue;
       for (const key of AD_KEYS) {
         if (key in target) { delete target[key]; status.cleaned++; }

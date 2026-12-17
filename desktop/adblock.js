@@ -6,9 +6,6 @@
 // Camada 2 (player): o vídeo do anúncio pode vir do mesmo servidor da música
 //   (googlevideo.com), então bloquear por endereço não basta. A lista de anúncios
 //   chega no JSON do player; o adblock-preload.js a apaga antes de o player ler.
-//
-// Limite conhecido: em parte das sessões o player recebe os anúncios sem fazer o pedido
-// /youtubei/v1/player. Nelas a camada 2 não pega nada e o anúncio aparece.
 // =========================================================================
 const { app, ipcMain } = require('electron');
 const fs = require('fs');
