@@ -1,13 +1,18 @@
 // =========================================================================
-// Adblock do app desktop (estudo). Ligado por padrão.
-// Desliga com:  npm start -- --no-adblock     ou     FUBASCORD_ADBLOCK=0
+// Adblock do app desktop (estudo). O botão fica no painel "Música da roda" e só
+// existe no executável: quem o cria é o adblock-preload.js, não o site.
 //
 // Camada 1 (rede): cancela pedidos a servidores de anúncio e rastreio.
 // Camada 2 (player): o vídeo do anúncio pode vir do mesmo servidor da música
 //   (googlevideo.com), então bloquear por endereço não basta. A lista de anúncios
-//   chega no JSON do player; ela é apagada antes de o player ler.
+//   chega no JSON do player; o adblock-preload.js a apaga antes de o player ler.
+//
+// Limite conhecido: em parte das sessões o player recebe os anúncios sem fazer o pedido
+// /youtubei/v1/player. Nelas a camada 2 não pega nada e o anúncio aparece.
 // =========================================================================
-const { webFrameMain } = require('electron');
+const { app, ipcMain } = require('electron');
+const fs = require('fs');
+const path = require('path');
 
 const BLOCKED_URLS = [
   '*://*.doubleclick.net/*',
@@ -20,8 +25,6 @@ const BLOCKED_URLS = [
 
 const PLAYER_HOSTS = new Set(['www.youtube.com', 'www.youtube-nocookie.com']);
 
-const isEnabled = () => !process.argv.includes('--no-adblock') && process.env.FUBASCORD_ADBLOCK !== '0';
-
 const isPlayerFrame = (url) => {
   try {
     const u = new URL(url);
@@ -29,50 +32,40 @@ const isPlayerFrame = (url) => {
   } catch { return false; }
 };
 
-// Roda DENTRO do iframe do YouTube (vai como texto): não pode usar nada deste arquivo.
-function cleanPlayerResponses() {
-  if (window.__fubasAdblock) return;
-  window.__fubasAdblock = { cleaned: 0 };
-  const AD_KEYS = ['adPlacements', 'adSlots', 'playerAds', 'adBreakHeartbeatParams'];
+// ------------------------------------------------------------------ escolha salva neste PC
+const settingsFile = () => path.join(app.getPath('userData'), 'adblock.json');
 
-  const strip = (data) => {
-    if (!data || typeof data !== 'object') return data;
-    for (const target of [data, data.playerResponse]) {
-      if (!target || typeof target !== 'object') continue;
-      for (const key of AD_KEYS) {
-        if (key in target) { delete target[key]; window.__fubasAdblock.cleaned++; }
-      }
-    }
-    return data;
-  };
-
-  const parse = JSON.parse;
-  JSON.parse = function (...args) { return strip(parse.apply(this, args)); };
-  const json = Response.prototype.json;
-  Response.prototype.json = function () { return json.call(this).then(strip); };
+function loadEnabled() {
+  try { return JSON.parse(fs.readFileSync(settingsFile(), 'utf8')).enabled !== false; } catch { return true; }
 }
 
-function setupAdblock(ses, webContents) {
-  if (!isEnabled()) return false;
+function saveEnabled(enabled) {
+  try { fs.writeFileSync(settingsFile(), JSON.stringify({ enabled })); }
+  catch (err) { console.warn('[adblock] não salvou a escolha:', err.message); }
+}
 
-  let blocked = 0;
-  ses.webRequest.onBeforeRequest({ urls: BLOCKED_URLS }, (details, callback) => {
-    blocked++;
-    console.log(`[adblock] bloqueado #${blocked}: ${new URL(details.url).hostname}`);
-    callback({ cancel: true });
+// ------------------------------------------------------------------ ligação com o app
+function setupAdblock(ses, webContents, appOrigin) {
+  let enabled = loadEnabled();
+
+  ses.webRequest.onBeforeRequest({ urls: BLOCKED_URLS }, (_details, callback) => callback({ cancel: enabled }));
+
+  // Só a página do FubasCord, e não um iframe dentro dela, pode usar o botão
+  const fromApp = (e) => e.senderFrame && e.senderFrame === webContents.mainFrame && e.senderFrame.origin === appOrigin;
+
+  // O preload pergunta o estado antes de qualquer script do player rodar
+  ipcMain.on('adblock:player', (e) => { e.returnValue = Boolean(e.senderFrame && isPlayerFrame(e.senderFrame.url) && enabled); });
+  ipcMain.handle('adblock:get', (e) => (fromApp(e) ? enabled : null));
+  ipcMain.handle('adblock:set', (e, value) => {
+    if (!fromApp(e) || typeof value !== 'boolean') return null;
+    enabled = value;
+    saveEnabled(enabled);
+    webContents.mainFrame.framesInSubtree.filter(f => isPlayerFrame(f.url)).forEach((frame) => {
+      frame.executeJavaScript(`if (window.__fubasAdblock) window.__fubasAdblock.enabled = ${enabled}; 0`)
+        .catch(err => console.warn('[adblock] não atualizou o player:', err.message));
+    });
+    return enabled;
   });
-
-  const script = `(${cleanPlayerResponses})()`;
-  webContents.on('did-frame-navigate', (_e, url, _code, _status, isMainFrame, processId, routingId) => {
-    if (isMainFrame || !isPlayerFrame(url)) return;
-    const frame = webFrameMain.fromId(processId, routingId);
-    frame?.executeJavaScript(script)
-      .then(() => console.log('[adblock] filtro ativo no player'))
-      .catch(err => console.warn('[adblock] não entrou no player:', err.message));
-  });
-
-  console.log('[adblock] ligado');
-  return true;
 }
 
 module.exports = { setupAdblock };

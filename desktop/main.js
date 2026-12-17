@@ -42,6 +42,8 @@ function createMainWindow() {
     icon: path.join(__dirname, 'build', 'icon.png'),
     autoHideMenuBar: true,
     webPreferences: {
+      preload: path.join(__dirname, 'adblock-preload.js'),
+      nodeIntegrationInSubFrames: true, // só leva o preload ao iframe do YouTube; não dá Node à página
       contextIsolation: true,
       sandbox: true,
       nodeIntegration: false,
@@ -51,7 +53,7 @@ function createMainWindow() {
   });
 
   mainWindow.once('ready-to-show', () => mainWindow.show());
-  setupAdblock(session.defaultSession, mainWindow.webContents);
+  setupAdblock(session.defaultSession, mainWindow.webContents, APP_ORIGIN);
   mainWindow.loadURL(APP_URL);
 
   // Sem internet: mostra uma tela simples com "Tentar de novo"
