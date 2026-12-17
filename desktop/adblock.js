@@ -1,6 +1,6 @@
 // =========================================================================
-// Adblock do app desktop (estudo). Desligado por padrão.
-// Liga com:  npm start -- --adblock     ou     FUBASCORD_ADBLOCK=1
+// Adblock do app desktop (estudo). Ligado por padrão.
+// Desliga com:  npm start -- --no-adblock     ou     FUBASCORD_ADBLOCK=0
 //
 // Camada 1 (rede): cancela pedidos a servidores de anúncio e rastreio.
 // Camada 2 (player): o vídeo do anúncio pode vir do mesmo servidor da música
@@ -20,7 +20,7 @@ const BLOCKED_URLS = [
 
 const PLAYER_HOSTS = new Set(['www.youtube.com', 'www.youtube-nocookie.com']);
 
-const isEnabled = () => process.argv.includes('--adblock') || process.env.FUBASCORD_ADBLOCK === '1';
+const isEnabled = () => !process.argv.includes('--no-adblock') && process.env.FUBASCORD_ADBLOCK !== '0';
 
 const isPlayerFrame = (url) => {
   try {
