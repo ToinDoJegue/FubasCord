@@ -498,3 +498,64 @@ test('cinema: quem projeta repassa os cliques da roda e descarta os antigos', ()
     state.isSharingScreen = false;
   }
 });
+
+// ===================================================== Música: MP3 e votação do vídeo
+globalThis.Audio ??= w.Audio;
+const MUSIC = await M('music.js');
+const mp3 = (id) => ({ id, fileId: 'f-abc-' + id, chunks: 1, duration: 100, title: id });
+const yt = (id) => ({ id, videoId: 'dQw4w9WgXcQ', title: id });
+
+test('música: com o vídeo desligado, toca o MP3 e deixa o YouTube esperando', () => {
+  const r = MUSIC.settleQueue({ queue: [yt('y1'), mp3('m1'), yt('y2')], current: null, videoOn: false });
+  assert.equal(r.current.id, 'm1');
+  assert.deepEqual(r.queue.map(q => q.id), ['y1', 'y2']);
+});
+
+test('música: só YouTube na fila e vídeo desligado não toca nada', () => {
+  const r = MUSIC.settleQueue({ queue: [yt('y1')], current: null, videoOn: false });
+  assert.equal(r.current, null);
+  assert.equal(r.queue.length, 1);
+});
+
+test('música: desligar o vídeo devolve a atual do YouTube para a fila', () => {
+  const r = MUSIC.settleQueue({ queue: [mp3('m1')], current: { ...yt('y1'), startedAt: 5 }, videoOn: false });
+  assert.equal(r.current.id, 'm1');
+  assert.deepEqual(r.queue, [yt('y1')]);
+});
+
+test('música: ativar o vídeo não interrompe o MP3 que está tocando', () => {
+  const cur = { ...mp3('m1'), startedAt: 5 };
+  const r = MUSIC.settleQueue({ queue: [yt('y1')], current: cur, videoOn: true });
+  assert.deepEqual(r.current, cur);
+  assert.equal(r.queue.length, 1);
+});
+
+test('música: MP3 vai em pedaços para a nuvem, volta igual e é apagado', async () => {
+  resetState(); state.isCloudReady = true;
+  const FILES = await M('musicFiles.js');
+  const origAudio = globalThis.Audio, oc = URL.createObjectURL, or = URL.revokeObjectURL;
+  globalThis.Audio = class { duration = 120; set src(_v) { queueMicrotask(() => this.onloadedmetadata()); } };
+  let lastBlob = null;
+  URL.createObjectURL = (b) => { lastBlob = b; return 'blob:teste'; };
+  URL.revokeObjectURL = () => {};
+  try {
+    const bytes = new Uint8Array(2 * 1024 * 1024).map((_, i) => i % 251);
+    const item = await FILES.uploadMp3(new Blob([bytes], { type: 'audio/mpeg' }));
+    assert.equal(item.chunks, 3);
+    assert.equal(item.duration, 120);
+    const writes = globalThis.__writes.filter(x => x.op === 'setDoc' && x.path.includes('/musicFiles/'));
+    assert.equal(writes.length, 3);
+    assert.ok(writes.every(x => x.data.data.toUint8Array().length < 1000000), 'cada pedaço cabe em um documento');
+    for (const x of writes) globalThis.__docs[x.path] = x.data;
+    FILES.finishUpload(item.fileId);
+    FILES.pruneMp3Cache([]);
+    lastBlob = null;
+    await FILES.loadMp3(item);
+    assert.deepEqual(new Uint8Array(await lastBlob.arrayBuffer()), bytes);
+    FILES.deleteMp3(item);
+    assert.equal(globalThis.__writes.filter(x => x.op === 'deleteDoc' && x.path.includes('/musicFiles/')).length, 3);
+    await assert.rejects(FILES.loadMp3({ fileId: 'f-nao-existe', chunks: 1 }), { code: 'missing' });
+  } finally {
+    globalThis.Audio = origAudio; URL.createObjectURL = oc; URL.revokeObjectURL = or; resetState();
+  }
+});

@@ -1,13 +1,15 @@
 // =========================================================================
 // MÚSICA NAS RODAS DE VOZ
 // Cada roda tem um documento music/{servidor__roda} com a fila e a música atual.
-// Todo mundo na roda toca o mesmo vídeo pelo player oficial do YouTube, sincronizado
-// pelo horário em que a música começou. Links do Spotify viram uma busca no YouTube.
+// O normal é tocar MP3 enviado pela roda (musicFiles.js). O vídeo do YouTube, pelo player
+// oficial, só toca depois que a roda vota para ativar. Tudo é sincronizado pelo horário em
+// que a música começou. Links do Spotify viram uma busca no YouTube.
 // =========================================================================
 import { state } from './state.js';
 import { normUser, isCurrentUserAdmin, escapeHtml, showToast, ic, canManageServer, jsStr, inCinemaChannel } from './utils.js';
 import { docPath, getDoc, setDoc, deleteDoc, onSnapshot, runTransaction, updateDoc, arrayUnion } from './firebase.js';
 import { openModal } from './modals.js';
+import { MAX_MP3_BYTES, isMp3, titleFromFile, uploadMp3, finishUpload, loadMp3, deleteMp3, pruneMp3Cache } from './musicFiles.js';
 
 const MAX_QUEUE = 200;
 const MAX_PLAYLIST_ITEMS = 50;
@@ -239,8 +241,32 @@ async function withMusicDoc(key, mutate) {
   });
 }
 
+// MP3 começa um pouco depois, para dar tempo de todos baixarem
+const MP3_LEAD_MS = 2500;
 function startItem(item) {
-  return { ...item, startedAt: Date.now() };
+  return { ...item, startedAt: Date.now() + (item.fileId ? MP3_LEAD_MS : 0) };
+}
+
+const isPlayable = (item, videoOn) => Boolean(item && (item.fileId || videoOn));
+const newMusicDoc = (key) => {
+  const [serverId, channelId] = key.split('__');
+  return { serverId, channelId, queue: [], current: null, skipVotes: [], videoOn: false, videoVotes: [] };
+};
+
+// Garante que a atual pode tocar; senão, escolhe a primeira da fila que pode.
+// Com o vídeo desligado, as do YouTube ficam esperando na fila.
+export function settleQueue(data) {
+  const videoOn = Boolean(data.videoOn);
+  let current = data.current || null;
+  let queue = data.queue || [];
+  if (current && !isPlayable(current, videoOn)) {
+    const { startedAt, ...waiting } = current;
+    queue = [waiting, ...queue];
+    current = null;
+  }
+  if (current) return { ...data, current, queue };
+  const next = queue.find(q => isPlayable(q, videoOn));
+  return { ...data, current: next ? startItem(next) : null, queue: next ? queue.filter(q => q !== next) : queue, skipVotes: [] };
 }
 
 export async function addMusicFromText(text) {
@@ -254,18 +280,15 @@ export async function addMusicFromText(text) {
   const who = me();
   const whoName = state.currentUser?.name || who;
   const stamped = items.map(it => ({ id: newItemId(), videoId: it.videoId, title: it.title, addedBy: who, addedByName: whoName }));
-  const [serverId, channelId] = key.split('__');
+  let videoOn = false;
   try {
     await withMusicDoc(key, (data) => {
-      const base = data || { serverId, channelId, queue: [], current: null, skipVotes: [] };
-      const queue = [...(base.queue || []), ...stamped].slice(0, MAX_QUEUE);
-      if (!base.current) {
-        const [first, ...rest] = queue;
-        return { ...base, current: startItem(first), queue: rest, skipVotes: [] };
-      }
-      return { ...base, queue };
+      const base = data || newMusicDoc(key);
+      videoOn = Boolean(base.videoOn);
+      return settleQueue({ ...base, queue: [...(base.queue || []), ...stamped].slice(0, MAX_QUEUE) });
     });
-    showToast(stamped.length === 1 ? `Na fila: ${stamped[0].title}` : `${stamped.length} músicas na fila`);
+    if (!videoOn) showToast('Na fila, mas só toca quando a roda ativar o vídeo.');
+    else showToast(stamped.length === 1 ? `Na fila: ${stamped[0].title}` : `${stamped.length} músicas na fila`);
     return true;
   } catch (err) {
     console.error('Erro ao adicionar música:', err);
@@ -274,17 +297,67 @@ export async function addMusicFromText(text) {
   }
 }
 
+let sendingMp3 = false;
+export const handleMp3Selected = async (e) => {
+  const files = [...(e.target.files || [])].slice(0, 10);
+  e.target.value = '';
+  const key = currentKey();
+  if (!files.length || sendingMp3) return;
+  if (!key) { showToast('Entre numa roda de voz para enviar música.'); return; }
+  const label = document.getElementById('music-mp3-label');
+  sendingMp3 = true;
+  let sent = 0;
+  try {
+    for (const [i, file] of files.entries()) {
+      const name = titleFromFile(file);
+      if (!isMp3(file)) { showToast(`"${name}" não é MP3.`); continue; }
+      if (file.size > MAX_MP3_BYTES) { showToast(`"${name}" passa de 10 MB.`); continue; }
+      const prefix = files.length > 1 ? `${i + 1}/${files.length} · ` : '';
+      const progress = (p) => { if (label) label.textContent = `Enviando ${prefix}${Math.round(p * 100)}%`; };
+      progress(0);
+      let item = null;
+      try {
+        item = await uploadMp3(file, progress);
+        // Saiu da roda durante o envio: não coloca música numa roda vazia
+        if (currentKey() !== key) { deleteMp3(item); showToast('Envio cancelado: você saiu da roda.'); break; }
+        const who = me();
+        const entry = { id: newItemId(), ...item, title: name, addedBy: who, addedByName: state.currentUser?.name || who };
+        let full = false;
+        await withMusicDoc(key, (data) => {
+          const base = data || newMusicDoc(key);
+          full = (base.queue || []).length >= MAX_QUEUE;
+          return full ? undefined : settleQueue({ ...base, queue: [...(base.queue || []), entry] });
+        });
+        if (full) { deleteMp3(item); showToast('A fila está cheia.'); break; }
+        finishUpload(item.fileId);
+        sent++;
+      } catch (err) {
+        console.error('Erro ao enviar MP3:', err);
+        if (item) deleteMp3(item);
+        showToast(`Não foi possível enviar "${name}".`);
+      }
+    }
+    if (sent) showToast(sent === 1 ? 'MP3 na fila.' : `${sent} MP3 na fila.`);
+  } finally {
+    sendingMp3 = false;
+    if (label) label.textContent = 'Enviar MP3';
+  }
+};
+
 // Passa para a próxima, só se a atual ainda for a mesma (evita pular duas vezes)
 async function advanceFrom(itemId) {
   const key = currentKey();
   if (!key || !itemId || advancingFrom === itemId) return;
   advancingFrom = itemId;
+  let done = null;
   try {
     await withMusicDoc(key, (data) => {
+      done = null;
       if (!data || data.current?.id !== itemId) return undefined;
-      const [next, ...rest] = data.queue || [];
-      return { ...data, current: next ? startItem(next) : null, queue: rest, skipVotes: [] };
+      done = data.current;
+      return settleQueue({ ...data, current: null });
     });
+    if (done) deleteMp3(done);
   } catch (err) {
     console.warn('Não foi possível passar a música:', err);
   } finally {
@@ -305,16 +378,42 @@ export const skipMusic = async () => {
   let passed = false;
   try {
     await withMusicDoc(key, (data) => {
+      passed = false;
       if (!data || data.current?.id !== cur.id) return undefined;
       const votes = [...new Set([...(data.skipVotes || []), who])].filter(u => listeners.includes(u));
       if (votes.length >= votesNeeded(listeners.length)) {
         passed = true;
-        const [next, ...rest] = data.queue || [];
-        return { ...data, current: next ? startItem(next) : null, queue: rest, skipVotes: [] };
+        return settleQueue({ ...data, current: null });
       }
       return { ...data, skipVotes: votes };
     });
-    if (!passed) showToast('Seu voto para pular foi contado.');
+    if (passed) deleteMp3(cur);
+    else showToast('Seu voto para pular foi contado.');
+  } catch (err) {
+    showToast('Não foi possível votar agora.');
+  }
+};
+
+// Liga/desliga o vídeo do YouTube: admin ou quem está sozinho decide; senão, maioria
+export const voteMusicVideo = async () => {
+  const key = currentKey();
+  if (!key) return;
+  const listeners = roomListeners();
+  const direct = isCurrentUserAdmin() || listeners.length <= 1;
+  const target = !musicDoc?.videoOn;
+  const who = me();
+  let changed = false;
+  try {
+    await withMusicDoc(key, (data) => {
+      changed = false;
+      const base = data || newMusicDoc(key);
+      if (Boolean(base.videoOn) === target) return undefined;
+      const votes = [...new Set([...(base.videoVotes || []), who])].filter(u => listeners.includes(u));
+      changed = direct || votes.length >= votesNeeded(listeners.length);
+      return changed ? settleQueue({ ...base, videoOn: target, videoVotes: [] }) : { ...base, videoVotes: votes };
+    });
+    if (changed) showToast(target ? 'Vídeo do YouTube ativado.' : 'Vídeo desligado. A roda toca só MP3.');
+    else showToast('Seu voto foi contado.');
   } catch (err) {
     showToast('Não foi possível votar agora.');
   }
@@ -325,25 +424,45 @@ export const removeQueuedMusic = async (itemId) => {
   if (!key) return;
   const admin = isCurrentUserAdmin();
   const who = me();
+  let removed = null;
   await withMusicDoc(key, (data) => {
+    removed = null;
     if (!data) return undefined;
     const item = (data.queue || []).find(q => q.id === itemId);
     if (!item || (!admin && item.addedBy !== who)) return undefined;
+    removed = item;
     return { ...data, queue: data.queue.filter(q => q.id !== itemId) };
-  }).catch(() => showToast('Não foi possível tirar da fila.'));
+  }).then(() => { if (removed) deleteMp3(removed); }).catch(() => showToast('Não foi possível tirar da fila.'));
 };
 
 export const clearMusicQueue = async () => {
   const key = currentKey();
   if (!key || !isCurrentUserAdmin()) return;
-  await withMusicDoc(key, () => null).catch(() => showToast('Não foi possível limpar a fila.'));
+  let old = null;
+  await withMusicDoc(key, (data) => { old = data; return null; }).then(() => deleteDocFiles(old)).catch(() => showToast('Não foi possível limpar a fila.'));
 };
 
-// Ninguém mais ouvindo: a fila da roda é apagada
+function deleteDocFiles(data) {
+  if (data) [data.current, ...(data.queue || [])].forEach(it => { if (it?.fileId) deleteMp3(it); });
+}
+
+// Ninguém mais ouvindo: a fila da roda e os MP3 dela são apagados
 export function clearMusicIfAlone(serverId, channelId) {
   if (!serverId || !channelId || !state.isCloudReady) return;
   const others = Object.values(state.voiceStatesMap).filter(v => v.channelId === channelId && normUser(v.username) !== me());
-  if (others.length === 0) deleteDoc(docPath('music', musicKey(serverId, channelId))).catch(() => {});
+  if (others.length) return;
+  const key = musicKey(serverId, channelId);
+  const ref = docPath('music', key);
+  if (key === musicDocKey) {
+    deleteDocFiles(musicDoc);
+    deleteDoc(ref).catch(() => {});
+  } else {
+    getDoc(ref).then(snap => {
+      if (!snap.exists()) return;
+      deleteDocFiles(snap.data());
+      return deleteDoc(ref);
+    }).catch(() => {});
+  }
 }
 
 // ------------------------------------------------------------------ player do YouTube
@@ -372,6 +491,8 @@ async function ensurePlayer() {
       onReady: () => { playerReady = true; syncPlayer(); },
       onStateChange: (ev) => {
         if (ev.data === window.YT.PlayerState.ENDED) advanceFrom(loadedItemId);
+        // Na roda ninguém pausa sozinho: se pausou, volta a tocar
+        if (ev.data === window.YT.PlayerState.PAUSED && loadedItemId && player.getDuration() - player.getCurrentTime() > 2) player.playVideo();
         if (ev.data === window.YT.PlayerState.PLAYING) renderMusicNow();
       },
       onError: (ev) => {
@@ -384,27 +505,137 @@ async function ensurePlayer() {
   });
 }
 
+// ------------------------------------------------------------------ player de MP3
+const audioEl = new Audio();
+audioEl.addEventListener('ended', () => { if (musicDoc?.current?.fileId) advanceFrom(loadedItemId); });
+let mp3StartTimer = null;
+
+const expectedPos = (cur) => (Date.now() - (cur.startedAt || Date.now())) / 1000;
+
+function playMp3At(cur) {
+  clearTimeout(mp3StartTimer);
+  const pos = expectedPos(cur);
+  if (pos < 0) {
+    mp3StartTimer = setTimeout(() => { if (loadedItemId === cur.id) playMp3At(cur); }, -pos * 1000);
+    return;
+  }
+  if (cur.duration && pos >= cur.duration) { advanceFrom(cur.id); return; }
+  audioEl.currentTime = pos;
+  audioEl.play().catch(err => { if (err.name === 'NotAllowedError') showToast('Clique em qualquer lugar do FubasCord para liberar o som da música.'); });
+}
+
+async function startMp3(cur, retry = true) {
+  try {
+    const url = await loadMp3(cur);
+    if (loadedItemId !== cur.id) return;
+    audioEl.src = url;
+    applyPlayerVolume();
+    playMp3At(cur);
+  } catch (err) {
+    if (loadedItemId !== cur.id) return;
+    if (err.code === 'missing') { advanceFrom(cur.id); return; }
+    if (retry) setTimeout(() => { if (loadedItemId === cur.id) startMp3(cur, false); }, 3000);
+    else showToast('Não consegui baixar este MP3. A próxima música toca normalmente.');
+  }
+}
+
+function stopPlayback() {
+  clearTimeout(mp3StartTimer);
+  loadedItemId = null;
+  if (audioEl.src) { audioEl.pause(); audioEl.removeAttribute('src'); audioEl.load(); }
+  if (player && playerReady) player.stopVideo();
+}
+
+// ------------------------------------------------------------------ sincronia e anúncio
+// O player do YouTube não avisa quando há anúncio. O sinal é o tempo da música parado.
+// Só nessa hora o canto do botão "Pular" aceita clique; o resto do vídeo segue bloqueado.
+const MAX_DRIFT_S = 3;
+const RESYNC_EVERY_MS = 10000;
+const STALLED_MS = 1500;
+let lastResyncAt = 0;
+let lastVideoTime = null;
+let lastMoveAt = 0;
+let adClickUntil = 0;
+
+function setAdClick(open) {
+  const box = document.querySelector('.music-video');
+  if (!box || box.classList.contains('is-ad') === open) return;
+  box.classList.toggle('is-ad', open);
+  if (!open && document.activeElement?.tagName === 'IFRAME') document.activeElement.blur();
+}
+
+export const allowAdClick = () => {
+  adClickUntil = Date.now() + 10000;
+  setAdClick(true);
+  showToast('Botão Pular liberado por 10 segundos.');
+};
+
+function needsResync(cur, pos, duration) {
+  const expected = expectedPos(cur);
+  return Date.now() - lastResyncAt >= RESYNC_EVERY_MS && Math.abs(expected - pos) > MAX_DRIFT_S && expected >= 0 && expected < duration - 2;
+}
+
+function musicTick() {
+  const cur = musicDoc?.current;
+  if (!cur || loadedItemId !== cur.id) { setAdClick(false); return; }
+  if (cur.fileId) {
+    setAdClick(false);
+    const dur = Number(cur.duration) || 0;
+    if (dur && expectedPos(cur) > dur + 5) { advanceFrom(cur.id); return; }
+    if (!audioEl.paused && needsResync(cur, audioEl.currentTime, dur)) {
+      lastResyncAt = Date.now();
+      audioEl.currentTime = expectedPos(cur);
+    }
+  } else if (player && playerReady) {
+    const pos = player.getCurrentTime?.() || 0;
+    const moving = lastVideoTime !== null && pos > lastVideoTime;
+    lastVideoTime = pos;
+    if (moving) lastMoveAt = Date.now();
+    setAdClick(Date.now() < adClickUntil || Date.now() - lastMoveAt > STALLED_MS);
+    if (moving && needsResync(cur, pos, player.getDuration?.() || 0)) {
+      lastResyncAt = Date.now();
+      lastVideoTime = null;
+      player.seekTo(expectedPos(cur), true);
+    }
+  }
+  if (!document.getElementById('voice-stage-view')?.classList.contains('hidden')) updateMusicProgress();
+}
+
 function applyPlayerVolume() {
-  if (!player || !playerReady) return;
   const muted = isMusicMuted() || state.isDeafened;
+  audioEl.muted = muted;
+  audioEl.volume = getVolume() / 100;
+  if (!player || !playerReady) return;
   if (muted) player.mute(); else player.unMute();
   player.setVolume(getVolume());
 }
 
 function syncPlayer() {
   // No telão o som é do filme: a música da roda fica parada
-  const cur = state.connectedVoiceChannelId && !inCinemaChannel() ? musicDoc?.current : null;
+  const doc = state.connectedVoiceChannelId && !inCinemaChannel() ? musicDoc : null;
+  const cur = isPlayable(doc?.current, doc?.videoOn) ? doc.current : null;
   if (!cur) {
-    if (player && playerReady) player.stopVideo();
-    loadedItemId = null;
+    if (loadedItemId) stopPlayback();
+    clearInterval(progressTimer);
+    progressTimer = null;
+    setAdClick(false);
     return;
   }
-  if (!player) { ensurePlayer(); return; }
-  if (!playerReady) return;
+  if (!progressTimer) progressTimer = setInterval(musicTick, 1000);
+  if (!cur.fileId && !player) { if (loadedItemId) stopPlayback(); ensurePlayer(); return; }
+  if (!cur.fileId && !playerReady) return;
   if (loadedItemId !== cur.id) {
+    stopPlayback();
     loadedItemId = cur.id;
-    const offset = Math.max(0, (Date.now() - (cur.startedAt || Date.now())) / 1000);
-    player.loadVideoById({ videoId: cur.videoId, startSeconds: offset });
+    lastResyncAt = 0;
+    adClickUntil = 0;
+    if (cur.fileId) {
+      startMp3(cur);
+    } else {
+      lastVideoTime = null;
+      lastMoveAt = Date.now();
+      player.loadVideoById({ videoId: cur.videoId, startSeconds: Math.max(0, expectedPos(cur)) });
+    }
   }
   applyPlayerVolume();
 }
@@ -429,7 +660,7 @@ export function syncMusicSubscription() {
   if (unsubscribeMusic) { unsubscribeMusic(); unsubscribeMusic = null; }
   musicDocKey = key;
   musicDoc = null;
-  loadedItemId = null;
+  stopPlayback();
   syncPlayer();
   if (key && state.isCloudReady) {
     unsubscribeMusic = onSnapshot(docPath('music', key), (snap) => {
@@ -442,6 +673,11 @@ export function syncMusicSubscription() {
 
 function afterMusicChange() {
   syncPlayer();
+  const items = [musicDoc?.current, ...(musicDoc?.queue || [])];
+  pruneMp3Cache(items);
+  // Já deixa a próxima baixada, para não ter buraco entre as músicas
+  const next = (musicDoc?.queue || []).find(q => isPlayable(q, musicDoc.videoOn));
+  if (next?.fileId && !inCinemaChannel()) loadMp3(next).catch(() => {});
   renderMusicPanel();
 }
 
@@ -452,16 +688,52 @@ const fmtTime = (s) => {
   return `${m}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 };
 
+function playbackTime(cur) {
+  let pos = 0, dur = 0;
+  if (cur?.fileId) {
+    dur = Number(cur.duration) || 0;
+    pos = loadedItemId === cur.id ? audioEl.currentTime || 0 : 0;
+  } else if (player && playerReady && loadedItemId === cur?.id) {
+    dur = player.getDuration?.() || 0;
+    pos = player.getCurrentTime?.() || 0;
+  }
+  return { pos, dur, pct: dur > 0 ? Math.min(100, (pos / dur) * 100) : 0 };
+}
+
+// A cada segundo muda só o tempo: redesenhar tudo atrapalhava clicar e arrastar o volume
+function updateMusicProgress() {
+  const { pos, dur, pct } = playbackTime(musicDoc?.current);
+  const set = (id, fn) => { const el = document.getElementById(id); if (el) fn(el); };
+  set('music-bar', el => { el.style.width = `${pct.toFixed(1)}%`; });
+  set('music-pos', el => { el.textContent = fmtTime(pos); });
+  set('music-dur', el => { el.textContent = dur > 0 ? fmtTime(dur) : '--:--'; });
+}
+
+function renderMusicVideoVote() {
+  const el = document.getElementById('music-video-vote');
+  if (!el) return;
+  const on = Boolean(musicDoc?.videoOn);
+  const listeners = roomListeners();
+  const direct = isCurrentUserAdmin() || listeners.length <= 1;
+  const votes = (musicDoc?.videoVotes || []).filter(u => listeners.includes(u));
+  const voted = !direct && votes.includes(me());
+  const verb = on ? 'desligar' : 'ativar';
+  const text = direct ? (on ? 'Desligar vídeo' : 'Ativar vídeo') : `Votar para ${verb} · ${votes.length}/${votesNeeded(listeners.length)}`;
+  el.innerHTML = `
+    <span class="text-xs text-[#8f96b8]">Vídeo do YouTube: <strong class="${on ? 'text-[#2ec98a]' : 'text-[#b6bbd6]'}">${on ? 'ligado' : 'desligado'}</strong></span>
+    <button type="button" onclick="voteMusicVideo()" class="btn btn-soft h-8 px-3 !rounded-full text-xs" ${voted ? 'disabled' : ''}>${text}</button>`;
+}
+
 function renderMusicNow() {
   const box = document.getElementById('music-now-info');
   if (!box) return;
   const cur = musicDoc?.current;
   const panel = document.getElementById('music-panel');
-  panel?.classList.toggle('is-playing', Boolean(cur));
+  panel?.classList.toggle('is-playing', Boolean(cur && !cur.fileId));
   if (!cur) {
     box.innerHTML = `
       <p class="text-[13px] font-semibold text-white">Nenhuma música tocando</p>
-      <p class="text-xs text-[#8f96b8] mt-1">Cole um link do YouTube ou Spotify abaixo, ou no canal <span class="text-[#b6bbd6] font-semibold">#pedir-musica</span>.</p>`;
+      <p class="text-xs text-[#8f96b8] mt-1">${musicDoc?.queue?.length ? 'As da fila são do YouTube e esperam a roda ativar o vídeo.' : 'Envie um MP3 de até 10 MB. Todo mundo da roda ouve junto.'}</p>`;
     return;
   }
   const listeners = roomListeners();
@@ -470,15 +742,13 @@ function renderMusicNow() {
   const voted = (musicDoc.skipVotes || []).includes(me());
   const vol = getVolume();
   const muted = isMusicMuted();
-  const dur = player && playerReady && loadedItemId === cur.id ? player.getDuration?.() : 0;
-  const pos = player && playerReady && loadedItemId === cur.id ? player.getCurrentTime?.() : 0;
-  const pct = dur > 0 ? Math.min(100, (pos / dur) * 100) : 0;
+  const { pos, dur, pct } = playbackTime(cur);
   box.innerHTML = `
     <p class="text-[11px] font-semibold uppercase tracking-wider text-[#2ec98a]">Tocando agora</p>
     <p class="text-[14px] font-semibold text-white leading-snug mt-1 line-clamp-2" title="${escapeHtml(cur.title)}">${escapeHtml(cur.title)}</p>
     <p class="text-xs text-[#8f96b8] mt-0.5 truncate">Pedido por ${escapeHtml(cur.addedByName || cur.addedBy || 'alguém')}</p>
-    <div class="music-progress mt-2.5"><span style="width:${pct.toFixed(1)}%"></span></div>
-    <div class="flex items-center justify-between text-[11px] text-[#6c7397] font-mono mt-1"><span id="music-pos">${fmtTime(pos)}</span><span>${dur > 0 ? fmtTime(dur) : '--:--'}</span></div>
+    <div class="music-progress mt-2.5"><span id="music-bar" style="width:${pct.toFixed(1)}%"></span></div>
+    <div class="flex items-center justify-between text-[11px] text-[#6c7397] font-mono mt-1"><span id="music-pos">${fmtTime(pos)}</span><span id="music-dur">${dur > 0 ? fmtTime(dur) : '--:--'}</span></div>
     <div class="flex flex-wrap items-center gap-2 mt-2.5">
       <button type="button" onclick="skipMusic()" class="btn ${voted && needVote ? 'btn-soft' : 'btn-primary'} h-9 px-3.5 !rounded-full text-xs" ${voted && needVote ? 'disabled' : ''}>
         ${ic('play', 'w-3.5 h-3.5')}${needVote ? `Votar para pular · ${votes}/${votesNeeded(listeners.length)}` : 'Pular'}
@@ -487,6 +757,7 @@ function renderMusicNow() {
         <button type="button" onclick="toggleMusicMute()" title="${muted ? 'Ligar o som da música' : 'Silenciar a música só para você'}" class="text-[#b6bbd6] hover:text-white cursor-pointer">${ic(muted ? 'volume-off' : 'volume', 'w-4 h-4')}</button>
         <input type="range" min="0" max="100" value="${muted ? 0 : vol}" oninput="setMusicVolume(this.value)" aria-label="Volume da música" class="music-volume w-24" />
       </span>
+      ${cur.fileId ? '' : `<button type="button" onclick="allowAdClick()" title="Use se o botão Pular do anúncio não responder" class="text-[11px] text-[#8f96b8] hover:text-white cursor-pointer">Anúncio não pula?</button>`}
     </div>`;
 }
 
@@ -507,10 +778,12 @@ function renderMusicQueue() {
       ${shown.map((q, i) => `
         <li class="music-queue-item">
           <span class="w-5 text-right text-[11px] text-[#6c7397] font-mono shrink-0">${i + 1}</span>
-          <img src="https://i.ytimg.com/vi/${escapeHtml(q.videoId)}/default.jpg" alt="" class="w-10 h-[30px] rounded-md object-cover shrink-0 bg-black/30" loading="lazy" />
+          ${q.fileId
+            ? `<span class="w-10 h-[30px] rounded-md shrink-0 bg-white/[0.06] text-[#a9b2ff] grid place-items-center">${ic('music', 'w-4 h-4')}</span>`
+            : `<img src="https://i.ytimg.com/vi/${escapeHtml(q.videoId)}/default.jpg" alt="" class="w-10 h-[30px] rounded-md object-cover shrink-0 bg-black/30" loading="lazy" />`}
           <span class="min-w-0 flex-1">
             <span class="block text-[13px] text-[#e6e8f5] truncate">${escapeHtml(q.title)}</span>
-            <span class="block text-[11px] text-[#6c7397] truncate">${escapeHtml(q.addedByName || q.addedBy)}</span>
+            <span class="block text-[11px] text-[#6c7397] truncate">${escapeHtml(q.addedByName || q.addedBy)}${isPlayable(q, musicDoc?.videoOn) ? '' : ' · espera o vídeo'}</span>
           </span>
           ${admin || q.addedBy === who ? `<button type="button" onclick="removeQueuedMusic(${jsStr(q.id)})" title="Tirar da fila" class="text-[#6c7397] hover:text-[#ff5a6a] cursor-pointer shrink-0">${ic('x', 'w-4 h-4')}</button>` : ''}
         </li>`).join('')}
@@ -527,11 +800,7 @@ export function renderMusicPanel() {
   if (!show) return;
   renderMusicNow();
   renderMusicQueue();
-  clearInterval(progressTimer);
-  if (musicDoc?.current) progressTimer = setInterval(() => {
-    if (document.getElementById('voice-stage-view')?.classList.contains('hidden')) return;
-    renderMusicNow();
-  }, 1000);
+  renderMusicVideoVote();
 }
 
 export const handleMusicLinkSubmit = async (e) => {
