@@ -547,27 +547,26 @@ function stopPlayback() {
 }
 
 // ------------------------------------------------------------------ sincronia e anúncio
-// O player do YouTube não avisa quando há anúncio. O sinal é o tempo da música parado.
-// Só nessa hora o canto do botão "Pular" aceita clique; o resto do vídeo segue bloqueado.
+// O player do YouTube não avisa quando há anúncio, então o canto do botão "Pular" fica
+// sempre clicável (.music-shield no CSS). Um clique ali sem anúncio pausa, e onStateChange
+// volta a tocar. "Anúncio não pula?" libera o vídeo inteiro por alguns segundos.
 const MAX_DRIFT_S = 3;
 const RESYNC_EVERY_MS = 10000;
-const STALLED_MS = 1500;
 let lastResyncAt = 0;
 let lastVideoTime = null;
-let lastMoveAt = 0;
 let adClickUntil = 0;
 
 function setAdClick(open) {
   const box = document.querySelector('.music-video');
-  if (!box || box.classList.contains('is-ad') === open) return;
-  box.classList.toggle('is-ad', open);
+  if (!box || box.classList.contains('is-open') === open) return;
+  box.classList.toggle('is-open', open);
   if (!open && document.activeElement?.tagName === 'IFRAME') document.activeElement.blur();
 }
 
 export const allowAdClick = () => {
   adClickUntil = Date.now() + 10000;
   setAdClick(true);
-  showToast('Botão Pular liberado por 10 segundos.');
+  showToast('Vídeo liberado por 10 segundos. Clique em Pular.');
 };
 
 function needsResync(cur, pos, duration) {
@@ -590,8 +589,7 @@ function musicTick() {
     const pos = player.getCurrentTime?.() || 0;
     const moving = lastVideoTime !== null && pos > lastVideoTime;
     lastVideoTime = pos;
-    if (moving) lastMoveAt = Date.now();
-    setAdClick(Date.now() < adClickUntil || Date.now() - lastMoveAt > STALLED_MS);
+    setAdClick(Date.now() < adClickUntil);
     if (moving && needsResync(cur, pos, player.getDuration?.() || 0)) {
       lastResyncAt = Date.now();
       lastVideoTime = null;
@@ -633,7 +631,6 @@ function syncPlayer() {
       startMp3(cur);
     } else {
       lastVideoTime = null;
-      lastMoveAt = Date.now();
       player.loadVideoById({ videoId: cur.videoId, startSeconds: Math.max(0, expectedPos(cur)) });
     }
   }
