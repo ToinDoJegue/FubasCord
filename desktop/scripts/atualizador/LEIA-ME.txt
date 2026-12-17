@@ -1,0 +1,30 @@
+﻿ADBLOCK DO FUBASCORD - COMO INSTALAR
+====================================
+
+Funciona só no programa FubasCord para Windows, não no navegador.
+Bloqueia os anúncios do YouTube na música da roda.
+
+INSTALAR
+1. Extraia este zip: clique com o botão direito nele e escolha "Extrair tudo".
+   Rodar de dentro do zip não funciona.
+2. Feche o FubasCord (inclusive o ícone perto do relógio, se houver).
+3. Na pasta extraída, dê dois cliques em ATUALIZAR.bat.
+   - Se o Windows avisar que o arquivo veio da internet, clique em
+     "Mais informações" e depois em "Executar assim mesmo".
+   - Quando o Windows pedir permissão de administrador, clique em "Sim".
+4. Espere aparecer "Pronto: FubasCord atualizado" e aperte qualquer tecla.
+5. Abra o FubasCord. No painel "Música da roda" vai aparecer o botão
+   "Adblock ligado". Clique nele para ligar ou desligar.
+   A mudança vale a partir da próxima música.
+
+VOLTAR À VERSÃO ANTERIOR
+Feche o FubasCord e dê dois cliques em DESFAZER.bat.
+
+SE DER ERRO
+- "O FubasCord esta aberto": feche o programa e rode de novo.
+- "Nao achei o FubasCord instalado": instale o FubasCord antes.
+- Qualquer outro erro: tire um print da janela e mande para o admin.
+
+O QUE O ATUALIZADOR FAZ
+Troca um único arquivo do programa (resources\app.asar) e guarda o antigo
+como app.asar.bak na mesma pasta. Nada mais no PC é alterado.

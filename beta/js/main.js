@@ -6,6 +6,7 @@ import { initBackend } from './firebase.js';
 import { checkHostsHealth } from './network.js';
 import { showToast, applyTheme, getSavedTheme } from './utils.js';
 import { startAuthScene } from './authScene.js';
+import { initAdblockOffer } from './adblockOffer.js';
 import {
   updateAudioPrefToggle, updateAudioPrefSlider, updateAudioPrefDevice, resetAudioPrefsDefault,
   stopAudioSettingsPreview, toggleMicLoopbackTest, startAudioSettingsMeter,
@@ -172,4 +173,5 @@ Object.assign(window, {
 window.__FUBASCORD_STATE__ = state;
 
 initCinema();
+initAdblockOffer();
 initBackend();

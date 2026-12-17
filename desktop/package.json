@@ -10,7 +10,8 @@
   "scripts": {
     "icon": "node scripts/make-icon.js",
     "start": "electron .",
-    "dist": "npm run icon && electron-builder --win nsis --x64"
+    "dist": "npm run icon && electron-builder --win nsis --x64",
+    "pacote-adblock": "node scripts/make-adblock-zip.js"
   },
   "build": {
     "appId": "com.toindojegue.fubascord",
