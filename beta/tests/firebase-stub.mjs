@@ -28,6 +28,7 @@ export const getDocs = async (ref) => {
 };
 export const arrayUnion = (...v) => ({ __op: 'arrayUnion', v });
 export const arrayRemove = (...v) => ({ __op: 'arrayRemove', v });
+export const serverTimestamp = () => ({ __op: 'serverTimestamp' });
 export class FieldPath { constructor(...p) { this.segments = p; } }
 export const runTransaction = async (_db, fn) => fn({
   get: async (ref) => { const d = globalThis.__docs[ref.path]; return { exists: () => Boolean(d), data: () => d }; },

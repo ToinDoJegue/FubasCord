@@ -506,8 +506,17 @@ const yt = (id) => ({ id, videoId: 'dQw4w9WgXcQ', title: id });
 test('música: sem nada tocando, o link começa na hora mesmo com o vídeo pequeno', () => {
   const r = MUSIC.settleQueue({ queue: [yt('y1'), yt('y2')], current: null, videoOn: false });
   assert.equal(r.current.id, 'y1');
-  assert.ok(r.current.startedAt > 0);
+  assert.equal(r.current.startedAt, null, 'espera os anúncios antes de marcar o início');
   assert.deepEqual(r.queue, [yt('y2')]);
+});
+
+test('música: espera quem está no anúncio, mas não para sempre', () => {
+  const cur = { ...yt('y1'), startedAt: null, waitSince: 1000, ready: ['ana'] };
+  assert.deepEqual(MUSIC.waitingFor(cur, ['ana', 'bia'], 5000), ['bia']);
+  assert.deepEqual(MUSIC.waitingFor({ ...cur, ready: ['ana', 'bia'] }, ['ana', 'bia'], 5000), []);
+  assert.deepEqual(MUSIC.waitingFor(cur, ['ana'], 5000), [], 'quem saiu da roda não segura');
+  assert.deepEqual(MUSIC.waitingFor(cur, ['ana', 'bia'], 60000), [], 'passou do limite');
+  assert.deepEqual(MUSIC.waitingFor({ ...cur, startedAt: 9 }, ['ana', 'bia'], 5000), []);
 });
 
 test('música: não troca a que está tocando', () => {

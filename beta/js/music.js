@@ -7,7 +7,7 @@
 // =========================================================================
 import { state } from './state.js';
 import { normUser, isCurrentUserAdmin, escapeHtml, showToast, ic, canManageServer, jsStr, inCinemaChannel } from './utils.js';
-import { docPath, getDoc, setDoc, deleteDoc, onSnapshot, runTransaction, updateDoc, arrayUnion } from './firebase.js';
+import { docPath, getDoc, setDoc, deleteDoc, onSnapshot, runTransaction, updateDoc, arrayUnion, serverTimestamp } from './firebase.js';
 import { openModal } from './modals.js';
 
 const MAX_QUEUE = 200;
@@ -240,8 +240,19 @@ async function withMusicDoc(key, mutate) {
   });
 }
 
+// A música nova começa em espera (startedAt null): cada um avisa quando o vídeo dele
+// saiu do anúncio, e o horário de início só é marcado quando todos estão prontos.
 function startItem(item) {
-  return { ...item, startedAt: Date.now() };
+  return { ...item, startedAt: null, waitSince: serverNow(), ready: [] };
+}
+
+const START_WAIT_MAX_MS = 40000;   // anúncio travado ou alguém sem resposta não segura a roda
+const START_LEAD_MS = 1200;        // tempo do aviso chegar em todos
+
+// Quem da roda ainda falta, ou [] se já pode começar
+export function waitingFor(cur, listeners, now) {
+  if (!cur || cur.startedAt || now - (cur.waitSince || 0) > START_WAIT_MAX_MS) return [];
+  return listeners.filter(u => !(cur.ready || []).includes(u));
 }
 
 const newMusicDoc = (key) => {
@@ -405,7 +416,7 @@ async function ensurePlayer() {
       onStateChange: (ev) => {
         if (ev.data === window.YT.PlayerState.ENDED) advanceFrom(loadedItemId);
         // Na roda ninguém pausa sozinho: se pausou, volta a tocar
-        if (ev.data === window.YT.PlayerState.PAUSED && loadedItemId && player.getDuration() - player.getCurrentTime() > 2) player.playVideo();
+        if (ev.data === window.YT.PlayerState.PAUSED && loadedItemId && heldItemId !== loadedItemId && player.getDuration() - player.getCurrentTime() > 2) player.playVideo();
         if (ev.data === window.YT.PlayerState.PLAYING) renderMusicNow();
       },
       onError: (ev) => {
@@ -418,9 +429,96 @@ async function ensurePlayer() {
   });
 }
 
-const expectedPos = (cur) => (Date.now() - (cur.startedAt || Date.now())) / 1000;
+const expectedPos = (cur) => (cur.startedAt ? (serverNow() - cur.startedAt) / 1000 : 0);
+
+// ------------------------------------------------------------------ relógio da roda
+// O relógio de cada PC pode estar segundos adiantado ou atrasado. Medimos a diferença
+// para o servidor e usamos a hora dele.
+let clockOffset = 0;
+let clockJob = null;
+function serverNow() { return Date.now() + clockOffset; }
+
+function syncClock() {
+  if (clockJob || !state.isCloudReady || !me()) return;
+  clockJob = (async () => {
+    const ref = docPath('music', `relogio__${me()}`);
+    let best = null;
+    for (let i = 0; i < 3; i++) {
+      const sent = Date.now();
+      await setDoc(ref, { at: serverTimestamp() });
+      const back = Date.now();
+      const at = (await getDoc(ref)).data()?.at?.toMillis?.();
+      if (at && (!best || back - sent < best.trip)) best = { trip: back - sent, offset: at - (sent + back) / 2 };
+    }
+    if (best) clockOffset = best.offset;
+    deleteDoc(ref).catch(() => {});
+  })().catch(err => { console.warn('Não foi possível acertar o relógio da música:', err); clockJob = null; });
+}
+
+// ------------------------------------------------------------------ começar todos juntos
+let waitTimer = null;
+let startTimer = null;
+let heldItemId = null;        // pausado no começo, esperando os outros
+let readySentFor = null;
+let startSentFor = null;
+let waitLastTime = null;
+
+async function markReady(cur) {
+  readySentFor = cur.id;
+  const who = me();
+  await withMusicDoc(currentKey(), (data) => {
+    if (data?.current?.id !== cur.id || data.current.startedAt || (data.current.ready || []).includes(who)) return undefined;
+    return { ...data, current: { ...data.current, ready: [...(data.current.ready || []), who] } };
+  }).catch(() => { readySentFor = null; });
+}
+
+async function beginTogether(cur) {
+  startSentFor = cur.id;
+  const pos = player?.getCurrentTime?.() || 0;
+  const alone = roomListeners().length <= 1;
+  await withMusicDoc(currentKey(), (data) => {
+    if (data?.current?.id !== cur.id || data.current.startedAt) return undefined;
+    const startedAt = alone ? serverNow() - pos * 1000 : serverNow() + START_LEAD_MS;
+    return { ...data, current: { ...data.current, startedAt } };
+  }).catch(() => { startSentFor = null; });
+}
+
+function waitTick() {
+  const cur = musicDoc?.current;
+  if (!cur || cur.startedAt || loadedItemId !== cur.id) return;
+  // Tempo informado pelo player, sem a estimativa do getCurrentTime: no anúncio ele não anda
+  const raw = player.playerInfo?.currentTime ?? player.getCurrentTime() ?? 0;
+  const rolling = player.getPlayerState() === window.YT.PlayerState.PLAYING && waitLastTime !== null && raw > waitLastTime;
+  waitLastTime = raw;
+  const others = roomListeners().filter(u => u !== me());
+  if (rolling) {
+    if (readySentFor !== cur.id) markReady(cur);
+    if (waitingFor(cur, others, serverNow()).length) { heldItemId = cur.id; player.pauseVideo(); }
+  }
+  if (!waitingFor(cur, roomListeners(), serverNow()).length && startSentFor !== cur.id) beginTogether(cur);
+}
+
+function releaseHeld(cur) {
+  if (heldItemId !== cur.id || !cur.startedAt || startTimer) return;
+  startTimer = setTimeout(() => {
+    startTimer = null;
+    if (heldItemId !== cur.id || loadedItemId !== cur.id) return;
+    heldItemId = null;
+    lastVideoTime = null;
+    player.seekTo(Math.max(0, expectedPos(cur)), true);
+    player.playVideo();
+  }, Math.max(0, cur.startedAt - serverNow()));
+}
+
+function resetWait() {
+  clearInterval(waitTimer); waitTimer = null;
+  clearTimeout(startTimer); startTimer = null;
+  heldItemId = null;
+  waitLastTime = null;
+}
 
 function stopPlayback() {
+  resetWait();
   loadedItemId = null;
   if (player && playerReady) player.stopVideo();
 }
@@ -429,8 +527,8 @@ function stopPlayback() {
 // O player do YouTube não avisa quando há anúncio, então o canto do botão "Pular" fica
 // sempre clicável (.music-shield no CSS). Um clique ali sem anúncio pausa, e onStateChange
 // volta a tocar. "Anúncio não pula?" libera o vídeo inteiro por alguns segundos.
-const MAX_DRIFT_S = 3;
-const RESYNC_EVERY_MS = 10000;
+const MAX_DRIFT_S = 1.5;
+const RESYNC_EVERY_MS = 4000;
 let lastResyncAt = 0;
 let lastVideoTime = null;
 let adClickUntil = 0;
@@ -449,6 +547,7 @@ export const allowAdClick = () => {
 };
 
 function needsResync(cur, pos, duration) {
+  if (!cur.startedAt || heldItemId === cur.id) return false;
   const expected = expectedPos(cur);
   return Date.now() - lastResyncAt >= RESYNC_EVERY_MS && Math.abs(expected - pos) > MAX_DRIFT_S && expected >= 0 && expected < duration - 2;
 }
@@ -500,6 +599,11 @@ function syncPlayer() {
     lastVideoTime = null;
     player.loadVideoById({ videoId: cur.videoId, startSeconds: Math.max(0, expectedPos(cur)) });
   }
+  if (!cur.startedAt) { if (!waitTimer) waitTimer = setInterval(waitTick, 250); }
+  else {
+    clearInterval(waitTimer); waitTimer = null;
+    releaseHeld(cur);
+  }
   applyPlayerVolume();
 }
 
@@ -526,6 +630,7 @@ export function syncMusicSubscription() {
   stopPlayback();
   syncPlayer();
   if (key && state.isCloudReady) {
+    syncClock();
     unsubscribeMusic = onSnapshot(docPath('music', key), (snap) => {
       musicDoc = snap.exists() ? snap.data() : null;
       afterMusicChange();
@@ -594,6 +699,7 @@ function renderMusicNow() {
   }
   const listeners = roomListeners();
   const votes = (musicDoc.skipVotes || []).filter(u => listeners.includes(u)).length;
+  const missing = listeners.length > 1 ? waitingFor(cur, listeners, serverNow()) : [];
   const needVote = !isCurrentUserAdmin() && listeners.length > 1;
   const voted = (musicDoc.skipVotes || []).includes(me());
   const vol = getVolume();
@@ -603,6 +709,7 @@ function renderMusicNow() {
     <p class="text-[11px] font-semibold uppercase tracking-wider text-[#2ec98a]">Tocando agora</p>
     <p class="text-[14px] font-semibold text-white leading-snug mt-1 line-clamp-2" title="${escapeHtml(cur.title)}">${escapeHtml(cur.title)}</p>
     <p class="text-xs text-[#8f96b8] mt-0.5 truncate">Pedido por ${escapeHtml(cur.addedByName || cur.addedBy || 'alguém')}</p>
+    ${missing.length ? `<p class="text-xs text-[#f5b547] mt-1 line-clamp-2">Esperando o anúncio de ${escapeHtml(missing.map(u => (u === me() ? 'você' : state.usersMap[u]?.name || u)).join(', '))}</p>` : ''}
     <div class="music-progress mt-2.5"><span id="music-bar" style="width:${pct.toFixed(1)}%"></span></div>
     <div class="flex items-center justify-between text-[11px] text-[#6c7397] font-mono mt-1"><span id="music-pos">${fmtTime(pos)}</span><span id="music-dur">${dur > 0 ? fmtTime(dur) : '--:--'}</span></div>
     <div class="flex flex-wrap items-center gap-2 mt-2.5">
