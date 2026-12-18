@@ -533,6 +533,14 @@ let lastResyncAt = 0;
 let lastVideoTime = null;
 let adClickUntil = 0;
 
+// Tela preta (carregando, ou o YouTube segurando o vídeo sem anúncio): mostra o headphone.
+// Com anúncio o tempo do player anda, então ele não cobre o anúncio nem o "Pular".
+export const showsWaitScreen = (moving, playerState) => !moving && playerState !== 2 && playerState !== 0; // 2 pausado, 0 fim
+
+function setWaiting(on) {
+  document.querySelector('.music-video')?.classList.toggle('is-waiting', on);
+}
+
 function setAdClick(open) {
   const box = document.querySelector('.music-video');
   if (!box || box.classList.contains('is-open') === open) return;
@@ -554,11 +562,12 @@ function needsResync(cur, pos, duration) {
 
 function musicTick() {
   const cur = musicDoc?.current;
-  if (!cur || loadedItemId !== cur.id) { setAdClick(false); return; }
+  if (!cur || loadedItemId !== cur.id) { setAdClick(false); setWaiting(false); return; }
   if (player && playerReady) {
     const pos = player.getCurrentTime?.() || 0;
     const moving = lastVideoTime !== null && pos > lastVideoTime;
     lastVideoTime = pos;
+    setWaiting(showsWaitScreen(moving, player.getPlayerState?.()));
     setAdClick(Date.now() < adClickUntil);
     if (moving && needsResync(cur, pos, player.getDuration?.() || 0)) {
       lastResyncAt = Date.now();
@@ -584,6 +593,7 @@ function syncPlayer() {
     clearInterval(progressTimer);
     progressTimer = null;
     setAdClick(false);
+    setWaiting(false);
     return;
   }
   if (!progressTimer) progressTimer = setInterval(musicTick, 1000);
@@ -597,6 +607,7 @@ function syncPlayer() {
     lastResyncAt = 0;
     adClickUntil = 0;
     lastVideoTime = null;
+    setWaiting(true);
     player.loadVideoById({ videoId: cur.videoId, startSeconds: Math.max(0, expectedPos(cur)) });
   }
   if (!cur.startedAt) { if (!waitTimer) waitTimer = setInterval(waitTick, 250); }

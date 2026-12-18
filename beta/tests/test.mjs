@@ -519,6 +519,14 @@ test('música: espera quem está no anúncio, mas não para sempre', () => {
   assert.deepEqual(MUSIC.waitingFor({ ...cur, startedAt: 9 }, ['ana', 'bia'], 5000), []);
 });
 
+test('música: headphone de espera só na tela parada, nunca em anúncio ou pausa', () => {
+  assert.equal(MUSIC.showsWaitScreen(false, 3), true, 'carregando');
+  assert.equal(MUSIC.showsWaitScreen(false, 1), true, 'tocando sem andar: YouTube segurando');
+  assert.equal(MUSIC.showsWaitScreen(true, 1), false, 'música ou anúncio andando');
+  assert.equal(MUSIC.showsWaitScreen(false, 2), false, 'pausado esperando a roda');
+  assert.equal(MUSIC.showsWaitScreen(false, 0), false, 'terminou');
+});
+
 test('música: não troca a que está tocando', () => {
   const cur = { ...yt('y1'), startedAt: 5 };
   const r = MUSIC.settleQueue({ queue: [yt('y2')], current: cur });

@@ -417,6 +417,14 @@ input:focus-visible + .role-chip { outline: 2px solid var(--accent); outline-off
 .music-shield { position: absolute; inset: 0; z-index: 1; clip-path: polygon(0 0, 100% 0, 100% 50%, 25% 50%, 25% 100%, 0 100%); }
 .is-big .music-shield { clip-path: polygon(0 0, 100% 0, 100% 50%, 55% 50%, 55% 100%, 0 100%); }
 .music-video.is-open .music-shield { display: none; }
+/* Tela preta antes de a música começar: headphone pulsando (não cobre anúncios: neles o tempo anda) */
+.music-wait { position: absolute; inset: 0; z-index: 2; display: grid; place-items: center; pointer-events: none; opacity: 0; transition: opacity .35s ease;
+  background: radial-gradient(circle at 50% 50%, rgba(124, 134, 255, 0.18), rgba(0, 0, 0, 0) 62%), #07080f; }
+.music-video.is-waiting .music-wait { opacity: 1; }
+.music-wait::before { content: ""; position: absolute; width: 34%; aspect-ratio: 1; border-radius: 999px; border: 2px solid rgba(169, 178, 255, 0.5); animation: music-wait-ring 1.8s ease-out infinite; }
+.music-wait svg { width: 30%; max-width: 88px; color: #a9b2ff; filter: drop-shadow(0 0 10px rgba(124, 134, 255, 0.55)); animation: music-wait-pulse 1.8s ease-in-out infinite; }
+@keyframes music-wait-pulse { 0%, 100% { transform: scale(0.94); opacity: 0.75; } 50% { transform: scale(1.06); opacity: 1; } }
+@keyframes music-wait-ring { 0% { transform: scale(0.8); opacity: 0.9; } 100% { transform: scale(2.1); opacity: 0; } }
 @media (max-width: 640px) { .music-now { flex-direction: column; } .music-panel.is-big .music-video { width: 100%; height: auto; aspect-ratio: 16 / 9; } }
 .music-progress { height: 4px; border-radius: 999px; background: rgba(255, 255, 255, 0.08); overflow: hidden; }
 .music-progress > span { display: block; height: 100%; background: var(--accent); border-radius: inherit; transition: width .9s linear; }
